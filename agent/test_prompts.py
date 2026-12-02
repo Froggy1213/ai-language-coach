@@ -43,6 +43,13 @@ SCENARIO_METADATA = {
     "level": "A2",
 }
 
+ASSESSMENT_METADATA = {
+    "kind": "assessment",
+    "target_language": "en",
+    "max_turns": 5,
+    "max_duration_sec": 150,
+}
+
 OPENING_LINE = SCENARIO_METADATA["opening_line"]
 
 
@@ -304,3 +311,68 @@ def test_strip_markdown_for_tts_removes_formatting_and_preserves_spoken_hyphens(
     assert "Check-in opens in 20-minute intervals." in cleaned
     assert "One-on-one practice at -5 degrees — don't worry!" in cleaned
     assert "See our guide and keep going speaking." in cleaned
+
+
+def test_shared_preamble_is_in_assessment_prompt():
+    prompt = prompts.build_system_prompt(ASSESSMENT_METADATA)
+
+    assert prompts.SHARED_PREAMBLE.strip() in prompt
+    assert "Kirie" in prompt
+    assert "1-3 short spoken sentences" in prompt
+    assert "Never use Markdown" in prompt
+
+
+def test_assessment_prompt_contains_adaptive_cefr_rules_and_forbids_correction():
+    prompt = prompts.build_system_prompt(ASSESSMENT_METADATA)
+
+    assert "Placement interview scene:" in prompt
+    assert "A1" in prompt
+    assert "A2" in prompt
+    assert "B1" in prompt
+    assert "B2" in prompt
+    assert "C1" in prompt
+    assert "3-5 learner turns" in prompt
+    assert prompts.ASSESSMENT_COMPLETE_TOKEN in prompt
+    assert "Never correct" in prompt
+
+    # Lesson and scenario instructions must not leak into assessment mode.
+    assert "Correction rule" not in prompt
+    assert "gently correct" not in prompt.lower()
+    assert "Role-play scenario" not in prompt
+    assert "Complications" not in prompt
+
+
+def test_assessment_greeting_speaks_a2_opener_and_ignores_other_fields():
+    greeting = prompts.build_greeting(
+        {
+            **ASSESSMENT_METADATA,
+            "opening_line": OPENING_LINE,
+            "practice_prompt": "Describe a difficult colleague.",
+            "grammar_point": "present perfect",
+        }
+    )
+
+    assert "Kirie" in greeting
+    assert "weekends" in greeting
+    assert "English" in greeting
+    assert OPENING_LINE not in greeting
+    assert "Describe a difficult colleague" not in greeting
+    assert prompts.ASSESSMENT_COMPLETE_TOKEN not in greeting
+
+
+def test_missing_assessment_fields_do_not_raise():
+    prompt = prompts.build_system_prompt({"kind": "assessment"})
+    greeting = prompts.build_greeting({"kind": "assessment"})
+
+    assert "Placement interview scene:" in prompt
+    assert "3-5 learner turns" in prompt
+    assert greeting.strip()
+
+
+def test_strip_assessment_complete_removes_sentinel_for_tts():
+    raw = f"Thank you for chatting! Your level is being calculated. {prompts.ASSESSMENT_COMPLETE_TOKEN}"
+
+    assert prompts.contains_assessment_complete(raw) is True
+    cleaned = prompts.strip_markdown_for_tts(raw)
+    assert prompts.ASSESSMENT_COMPLETE_TOKEN not in cleaned
+    assert cleaned.strip() == "Thank you for chatting! Your level is being calculated."

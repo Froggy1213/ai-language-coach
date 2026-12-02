@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useQuery } from '@urql/vue'
-import { DUE_REVIEWS_QUERY } from '~/graphql/documents'
+import { useMutation, useQuery } from '@urql/vue'
+import { DISMISS_CALIBRATION_NOTICE_MUTATION, DUE_REVIEWS_QUERY } from '~/graphql/documents'
 import type { ReviewItem } from '~/types/graphql'
 import { graphQLErrorMessageFor } from '~/utils/graphql-error'
 import { greetingFor, COUNTER } from '~/utils/format'
@@ -13,8 +13,46 @@ import { roadmap as roadmapCopy, today } from '~/constants/strings'
  * or do something else. Everything above the fold answers "what is next" and
  * nothing else; the numbers sit below as context, not as a dashboard.
  */
-const { user } = useAuth()
+const { user, refresh } = useAuth()
 const route = useRoute()
+
+const dismissMutation = useMutation(DISMISS_CALIBRATION_NOTICE_MUTATION)
+const dismissingCalibration = ref(false)
+
+const showCalibratedNotice = computed(() => {
+  const current = user.value
+  return Boolean(
+    current?.lastCalibratedAt
+    && !current.calibrationDismissedAt
+    && current.previousLevel
+    && current.previousLevel !== current.currentLevel,
+  )
+})
+
+const calibrationRemaining = computed(() => {
+  const current = user.value
+  if (!current?.levelSource || current.levelSource === 'calibrated') {
+    return 0
+  }
+
+  const target = current.calibrationTargetCount ?? 0
+  const done = current.calibrationSessionsCount ?? 0
+  return Math.max(0, target - done)
+})
+
+async function dismissCalibration(): Promise<void> {
+  if (dismissingCalibration.value) {
+    return
+  }
+
+  dismissingCalibration.value = true
+  try {
+    await dismissMutation.executeMutation({})
+    await refresh()
+  } finally {
+    dismissingCalibration.value = false
+  }
+}
 
 const showLanding = computed(
   () => !user.value || route.query.preview === 'landing',
@@ -68,6 +106,29 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
           {{ firstName ? today.greetingWithName(greeting, firstName) : greeting }}
         </h1>
       </header>
+
+      <UiNotice
+        v-if="showCalibratedNotice && user?.previousLevel"
+        tone="success"
+        :title="today.calibration.adjustedTitle"
+        :message="today.calibration.adjustedBody(user.previousLevel, user.currentLevel)"
+        data-testid="calibration-adjusted-notice"
+      >
+        <template #actions>
+          <UiButtonLink to="/roadmap" variant="quiet" size="sm">
+            {{ today.calibration.viewRoadmap }}
+          </UiButtonLink>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :loading="dismissingCalibration"
+            data-testid="dismiss-calibration-notice"
+            @click="dismissCalibration"
+          >
+            {{ today.calibration.dismiss }}
+          </UiButton>
+        </template>
+      </UiNotice>
 
       <p v-if="fetching && !roadmap" class="flex items-center gap-3 text-[0.9375rem] text-[var(--ink-muted)]">
         <UiSpinner />
@@ -179,7 +240,23 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
 
       <div class="space-y-1.5">
         <p class="label">{{ today.stats.level }}</p>
-        <p class="tnum display text-[1.5rem] leading-none">{{ user?.currentLevel ?? '—' }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="tnum display text-[1.5rem] leading-none">{{ user?.currentLevel ?? '—' }}</p>
+          <span
+            v-if="calibrationRemaining > 0"
+            class="rounded-full bg-[color-mix(in_oklab,var(--accent)_14%,transparent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.04em] text-[var(--accent)]"
+            data-testid="calibrating-badge"
+          >
+            {{ today.calibration.badge }}
+          </span>
+        </div>
+        <p
+          v-if="calibrationRemaining > 0"
+          class="text-[0.75rem] text-[var(--ink-faint)]"
+          data-testid="calibrating-progress"
+        >
+          {{ today.calibration.progress(calibrationRemaining) }}
+        </p>
         <!-- A bare text link is only ~16px tall. The pseudo-element grows the
              touch target to a comfortable size without changing the layout. -->
         <NuxtLink

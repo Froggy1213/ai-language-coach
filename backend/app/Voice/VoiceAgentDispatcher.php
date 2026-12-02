@@ -97,6 +97,16 @@ final class VoiceAgentDispatcher
             'room_name' => $session->room_name,
         ];
 
+        if ($subject->isAssessment()) {
+            return [
+                ...$common,
+                'kind' => 'assessment',
+                'target_language' => $user->target_language,
+                'max_turns' => (int) config('assessments.interview.max_turns', 5),
+                'max_duration_sec' => (int) config('assessments.interview.max_duration_seconds', 150),
+            ];
+        }
+
         $card = $subject->lessonCard;
         if ($card instanceof LessonCard) {
             return [

@@ -174,6 +174,13 @@ export type LessonCardStatus =
   | 'locked'
   | 'ready';
 
+export type LevelSource =
+  | 'calibrated'
+  | 'monologue'
+  | 'self_selected'
+  | 'skipped'
+  | 'voice_interview';
+
 /** An error the user made in a voice session, classified by grammar point. */
 export type Mistake = {
   __typename?: 'Mistake';
@@ -228,6 +235,8 @@ export type Mutation = {
    * sessions that practised it keep their history.
    */
   deleteCustomScenario: Scalars['Boolean']['output'];
+  /** Dismiss the automatic level calibration notice on the home screen. */
+  dismissCalibrationNotice: User;
   /**
    * Ask the AI to expand a short learner prompt into a role-play scenario draft
    * awaiting the learner's confirmation. Passing an existing custom `code`
@@ -260,17 +269,21 @@ export type Mutation = {
   /** Create an account and sign in. */
   register: User;
   /**
-   * Open a spoken practice session for a lesson card or a scenario and return the
-   * room and its access token. Exactly one of `lessonCardId` or `scenarioCode`
-   * must be given: a lesson card exercises a grammar point, a scenario is a
-   * role-play from the catalogue. Idempotent: while a session is pending or
-   * active, calling this again with the same subject returns that same session
-   * instead of opening a second room. Fails with the `VOICE_FLEET_BUSY` error
-   * code when no agent worker is free.
+   * Open a spoken session for a lesson card, a scenario, or a placement
+   * assessment interview and return the room and its access token.
+   * Exactly one of `lessonCardId`, `scenarioCode`, or `assessment: true`
+   * must be given. Idempotent while a session is pending or active. Fails with
+   * `VOICE_FLEET_BUSY` when no agent worker is free, or
+   * `VOICE_ASSESSMENT_LIMIT_REACHED` when the daily assessment interview cap is hit.
    */
   requestVoiceToken: VoiceSession;
   /** Reset a learner's password using a single-use token from the reset email. */
   resetPassword: Scalars['Boolean']['output'];
+  /**
+   * Fast-start placement: set the learner's initial CEFR level via self-selection
+   * or skipping to beginner (A1), and generate their roadmap immediately.
+   */
+  selectInitialLevel: User;
   /**
    * Resend the email verification link to the authenticated learner if their
    * email address is still unverified.
@@ -363,6 +376,7 @@ export type MutationRegisterArgs = {
 
 
 export type MutationRequestVoiceTokenArgs = {
+  assessment?: InputMaybe<Scalars['Boolean']['input']>;
   lessonCardId?: InputMaybe<Scalars['ID']['input']>;
   scenarioCode?: InputMaybe<Scalars['String']['input']>;
 };
@@ -372,6 +386,12 @@ export type MutationResetPasswordArgs = {
   email: Scalars['String']['input'];
   password: Scalars['String']['input'];
   token: Scalars['String']['input'];
+};
+
+
+export type MutationSelectInitialLevelArgs = {
+  level: CefrLevel;
+  source: LevelSource;
 };
 
 
@@ -593,7 +613,13 @@ export type UploadField = {
 /** Account of a person learning a language. */
 export type User = {
   __typename?: 'User';
-  /** Current CEFR band, set by the onboarding assessment. */
+  /** When the learner dismissed the automatic calibration notice. */
+  calibrationDismissedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** Number of qualifying completed voice sessions since placement (used for continuous calibration). */
+  calibrationSessionsCount: Scalars['Int']['output'];
+  /** Number of qualifying sessions required before automatic calibration runs. */
+  calibrationTargetCount: Scalars['Int']['output'];
+  /** Current CEFR band, set by the onboarding assessment or fast-start. */
   currentLevel: CefrLevel;
   /** Account email address. */
   email: Scalars['String']['output'];
@@ -601,13 +627,19 @@ export type User = {
   emailVerifiedAt?: Maybe<Scalars['DateTime']['output']>;
   /** Unique primary key. */
   id: Scalars['ID']['output'];
+  /** When the learner's level was last automatically calibrated. */
+  lastCalibratedAt?: Maybe<Scalars['DateTime']['output']>;
   /**
    * The most recent assessment this learner finished, so the level screen can show
    * its result again after a page reload; null before the first one completes.
    */
   latestAssessment?: Maybe<Assessment>;
+  /** How the current CEFR level was established (null until placed). */
+  levelSource?: Maybe<LevelSource>;
   /** Display name. */
   name: Scalars['String']['output'];
+  /** Previous CEFR level before the most recent automatic calibration, if calibrated. */
+  previousLevel?: Maybe<CefrLevel>;
   /** The roadmap generated for this user. */
   roadmap?: Maybe<Roadmap>;
   /** Language the user is learning. */
@@ -629,6 +661,8 @@ export type VoiceSession = {
   goalReview?: Maybe<GoalReview>;
   /** Unique primary key. */
   id: Scalars['ID']['output'];
+  /** What this session practises: a lesson card, a role-play scenario, or a placement assessment. */
+  kind: VoiceSessionKind;
   /** The lesson this session practises; null for a scenario session. */
   lessonCard?: Maybe<LessonCard>;
   /**
@@ -650,6 +684,11 @@ export type VoiceSession = {
   /** Lifecycle of the session. */
   status: VoiceSessionStatus;
 };
+
+export type VoiceSessionKind =
+  | 'assessment'
+  | 'lesson'
+  | 'scenario';
 
 export type VoiceSessionStatus =
   | 'abandoned'

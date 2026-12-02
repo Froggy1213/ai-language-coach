@@ -73,6 +73,89 @@ final class DeepSeekCefrAssessor implements CefrAssessor
         );
     }
 
+    public function assessInterview(
+        string $dialogueTranscript,
+        User $user,
+        ?int $durationSeconds = null,
+    ): AssessmentResult {
+        $language = $user->targetLanguageName();
+        $durationLine = $durationSeconds !== null
+            ? "Interview duration: {$durationSeconds} seconds.\n\n"
+            : '';
+
+        $instructions = <<<PROMPT
+        You are an experienced CEFR examiner judging an unscripted spoken {$language} placement interview.
+
+        The transcript shows alternating turns between the AI interviewer (Agent) and the learner (Learner).
+        Judge ONLY the Learner's language — use the Agent's questions solely as context for what level of prompt the Learner handled.
+        Ignore punctuation, capitalisation and obvious speech-to-text slips.
+
+        Weigh grammar range and accuracy, vocabulary range, discourse coherence, and how fluently the Learner handled adaptive questions across A1, A2, B1, B2 and C1 (C2 is out of scope).
+        Be strict but fair: pick the band the evidence clearly supports, and prefer the lower band when the sample is thin or ambiguous.
+
+        Return:
+        - summary: two or three sentences in simple English, naming the band and why.
+        - strengths: two to four concrete things the learner already does well.
+        - weaknesses: two to four grammar or vocabulary topics worth working on next.
+        - pronunciation_advice: empty string (no batch audio confidence data for live interviews).
+        PROMPT;
+
+        $prompt = <<<PROMPT
+        {$durationLine}Interview dialogue:
+        {$dialogueTranscript}
+        PROMPT;
+
+        return $this->runStructuredAssessment($instructions, $prompt);
+    }
+
+    public function assessCalibration(
+        string $utterancesTranscript,
+        User $user,
+        int $sessionCount,
+    ): AssessmentResult {
+        $language = $user->targetLanguageName();
+        $current = $user->current_level->value;
+
+        $instructions = <<<PROMPT
+        You are an experienced CEFR examiner calibrating a {$language} learner's placement level.
+
+        The learner started at {$current} (self-selected or skipped placement) and has now completed {$sessionCount} real spoken practice sessions.
+        Based on their actual spoken utterances below, determine their true demonstrated CEFR band from A1, A2, B1, B2 and C1 (C2 is out of scope).
+        Ignore punctuation, capitalisation and obvious speech-to-text slips. Only change from {$current} if the spoken evidence clearly warrants a higher or lower band.
+
+        Return:
+        - summary: two sentences in simple English explaining the calibrated band.
+        - strengths: two to three concrete strengths observed.
+        - weaknesses: two to three grammar or vocabulary areas to focus on next.
+        - pronunciation_advice: empty string.
+        PROMPT;
+
+        $prompt = <<<PROMPT
+        Learner utterances across {$sessionCount} sessions:
+        {$utterancesTranscript}
+        PROMPT;
+
+        return $this->runStructuredAssessment($instructions, $prompt);
+    }
+
+    private function runStructuredAssessment(string $instructions, string $prompt): AssessmentResult
+    {
+        $response = agent($instructions, schema: $this->schema())
+            ->prompt(
+                $prompt,
+                [],
+                (string) config('assessments.analysis.provider'),
+                (string) config('assessments.analysis.model'),
+                (int) config('assessments.analysis.timeout_seconds'),
+            );
+
+        if (! $response instanceof StructuredAgentResponse) {
+            throw new AssessmentAnalysisFailed('The analysis agent returned an unstructured response.');
+        }
+
+        return $this->result($response->structured);
+    }
+
     /**
      * The transcript, plus the measurements the words themselves cannot express.
      *

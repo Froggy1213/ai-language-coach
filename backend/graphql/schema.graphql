@@ -222,23 +222,44 @@ type Mutation {
         @field(resolver: "App\\GraphQL\\Mutations\\DeleteCustomScenario")
 
     """
-    Open a spoken practice session for a lesson card or a scenario and return the
-    room and its access token. Exactly one of `lessonCardId` or `scenarioCode`
-    must be given: a lesson card exercises a grammar point, a scenario is a
-    role-play from the catalogue. Idempotent: while a session is pending or
-    active, calling this again with the same subject returns that same session
-    instead of opening a second room. Fails with the `VOICE_FLEET_BUSY` error
-    code when no agent worker is free.
+    Open a spoken session for a lesson card, a scenario, or a placement
+    assessment interview and return the room and its access token.
+    Exactly one of `lessonCardId`, `scenarioCode`, or `assessment: true`
+    must be given. Idempotent while a session is pending or active. Fails with
+    `VOICE_FLEET_BUSY` when no agent worker is free, or
+    `VOICE_ASSESSMENT_LIMIT_REACHED` when the daily assessment interview cap is hit.
     """
     requestVoiceToken(
-        "The lesson card to practise; exactly one of lessonCardId or scenarioCode."
+        "The lesson card to practise; mutually exclusive with scenarioCode and assessment."
         lessonCardId: ID
-        "The scenario to practise; exactly one of lessonCardId or scenarioCode."
+        "The scenario to practise; mutually exclusive with lessonCardId and assessment."
         scenarioCode: String
+        "Set to true to start a 2-minute adaptive placement interview."
+        assessment: Boolean
     ): VoiceSession!
         @guard
         @throttle(name: "gql-voice-token")
         @field(resolver: "App\\Voice\\StartVoiceSession")
+
+    """
+    Fast-start placement: set the learner's initial CEFR level via self-selection
+    or skipping to beginner (A1), and generate their roadmap immediately.
+    """
+    selectInitialLevel(
+        "CEFR band chosen by the learner."
+        level: CefrLevel!
+        "Placement source: `self_selected` or `skipped`."
+        source: LevelSource!
+    ): User!
+        @guard
+        @field(resolver: "App\\GraphQL\\Mutations\\SelectInitialLevel")
+
+    """
+    Dismiss the automatic level calibration notice on the home screen.
+    """
+    dismissCalibrationNotice: User!
+        @guard
+        @field(resolver: "App\\GraphQL\\Mutations\\DismissCalibrationNotice")
 
     """
     End the conversation the learner just finished. Moves the session to

@@ -3,6 +3,7 @@
 namespace App\Assessments;
 
 use App\Enums\AssessmentStatus;
+use App\Enums\LevelSource;
 use App\Grammar\RoadmapGenerator;
 use App\GraphQL\Subscriptions\AssessmentReady;
 use App\Models\Assessment;
@@ -100,7 +101,14 @@ final class AnalyzeAssessment implements ShouldQueue
         );
 
         DB::transaction(function () use ($assessment, $user, $transcription, $result, $roadmaps): void {
-            $user->forceFill(['current_level' => $result->level])->save();
+            $user->forceFill([
+                'current_level' => $result->level,
+                'level_source' => LevelSource::Monologue,
+                'level_placed_at' => now(),
+                'previous_level' => null,
+                'last_calibrated_at' => null,
+                'calibration_dismissed_at' => null,
+            ])->save();
 
             // The roadmap follows the level the analysis settled on. Regenerating
             // archives the previous plan rather than deleting it.

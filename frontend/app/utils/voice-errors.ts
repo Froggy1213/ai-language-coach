@@ -16,6 +16,7 @@ export function mapVoiceError(failure: CombinedError): string {
       VOICE_FLEET_BUSY: lesson.fleetBusy,
       VOICE_START_FAILED: errorsCopy.voiceStartFailed,
       VOICE_DAILY_LIMIT_REACHED: errorsCopy.voiceDailyLimitReached,
+      VOICE_ASSESSMENT_LIMIT_REACHED: errorsCopy.voiceAssessmentLimitReached,
       VOICE_MINUTES_EXHAUSTED: paywall.title,
       VOICE_SUBSCRIPTION_INACTIVE: paywall.inactiveTitle,
       LESSON_CARD_NOT_FOUND: errorsCopy.lessonCardNotFound,

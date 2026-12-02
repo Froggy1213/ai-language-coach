@@ -339,12 +339,92 @@ async def report_session_turn(session_id: Optional[int], payload: Dict[str, Any]
             )
 
 
+async def report_session_complete(
+    session_id: Optional[int], payload: Dict[str, Any]
+) -> bool:
+    """
+    Reports session completion and optional transcript/metrics to Laravel backend
+    (POST /api/internal/sessions/{id}/complete).
+    Guarded by VOICE_INTERNAL_SECRET.
+    Retries transient 5xx and network/timeout errors with short bounded backoff;
+    does not retry 4xx. Never raises exceptions.
+    """
+    if not session_id:
+        return False
+
+    path = f"/api/internal/sessions/{session_id}/complete"
+
+    for attempt in range(TURN_REPORT_MAX_RETRIES + 1):
+        try:
+            response = await _post_internal(path, payload, log_context="completion")
+            if response is None:
+                return False
+
+            status = response.status
+            if 200 <= status < 300:
+                logger.info(
+                    "Session completion reported to backend for session %s: HTTP %s",
+                    session_id,
+                    status,
+                )
+                return True
+
+            if status >= 500:
+                if attempt < TURN_REPORT_MAX_RETRIES:
+                    delay = TURN_REPORT_RETRY_BASE_DELAY * (2 ** attempt)
+                    logger.warning(
+                        "Backend error reporting completion for session %s: HTTP %s; retrying in %.2fs...",
+                        session_id,
+                        status,
+                        delay,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                logger.warning(
+                    "Backend rejected completion for session %s after %d attempts: HTTP %s: %s",
+                    session_id,
+                    attempt + 1,
+                    status,
+                    response.text,
+                )
+                return False
+
+            logger.warning(
+                "Backend rejected completion for session %s: HTTP %s: %s",
+                session_id,
+                status,
+                response.text,
+            )
+            return False
+        except Exception as exc:
+            if attempt < TURN_REPORT_MAX_RETRIES:
+                delay = TURN_REPORT_RETRY_BASE_DELAY * (2 ** attempt)
+                logger.warning(
+                    "Retrying completion report for session %s (attempt %d/%d) after error: %s",
+                    session_id,
+                    attempt + 1,
+                    TURN_REPORT_MAX_RETRIES + 1,
+                    exc,
+                )
+                await asyncio.sleep(delay)
+                continue
+            logger.warning(
+                "Failed to report completion for session %s to backend: %s",
+                session_id,
+                exc,
+            )
+            return False
+
+    return False
+
+
 __all__ = [
     "TURN_REPORT_MAX_RETRIES",
     "TURN_REPORT_RETRY_BASE_DELAY",
     "_InternalResponse",
     "_post_internal",
     "close_http_session",
+    "report_session_complete",
     "report_session_failure",
     "report_session_turn",
 ]

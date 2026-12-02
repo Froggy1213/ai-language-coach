@@ -3,18 +3,19 @@ Prompts and language configuration for AI Language Coach voice agent.
 
 The instructions are composed from three parts instead of one long block:
 
-    SHARED_PREAMBLE   who Kirie is and the invariants true in every mode
-    LESSON_SCENE      the lesson: target grammar point, practice task, correction
-    SCENARIO_SCENE    the role-play: setting, both roles and goals, complications
+    SHARED_PREAMBLE     who Kirie is and the invariants true in every mode
+    LESSON_SCENE        the lesson: target grammar point, practice task, correction
+    SCENARIO_SCENE      the role-play: setting, both roles and goals, complications
+    ASSESSMENT_SCENE    the placement interview: adaptive A1-C1 probing, warm wrap-up
 
 `build_system_prompt()` picks a scene from `metadata["kind"]` and glues it to the
-preamble. Anything that is not explicitly `"scenario"` is treated as a lesson,
-which is what every dispatch sent before scenario mode existed, so old jobs with
-no `kind` at all keep working unchanged.
+preamble. Anything that is not explicitly `"scenario"` or `"assessment"` is treated as
+a lesson, which is what every dispatch sent before scenario mode existed, so old jobs
+with no `kind` at all keep working unchanged.
 
 `build_greeting()` speaks the scenario's scripted `opening_line` verbatim in
-scenario mode; a lesson (or a scenario with no opening line) keeps the existing
-lesson greeting.
+scenario mode, an approachable ~A2 opener in assessment mode, and the existing
+lesson greeting otherwise.
 """
 
 import re
@@ -73,7 +74,24 @@ Conversation policy for this scene:
 4. Hand the initiative to the learner and do not fill pauses. Let the learner start turns and find their own words."""
 
 
+ASSESSMENT_COMPLETE_TOKEN = "[ASSESSMENT_COMPLETE]"
+
+ASSESSMENT_SCENE = """Placement interview scene:
+- Target language: {target_language}
+- Target length: 3-{max_turns} learner turns (about 2 minutes)
+
+You are conducting a friendly, adaptive 2-minute spoken placement interview to estimate the learner's CEFR level from A1 to C1.
+1. The opening greeting has already asked an approachable A2 question about weekends. Listen to how the learner responds before choosing your next question.
+2. Adapt difficulty on every turn:
+   - If the learner responds fluently with clear detail and natural phrasing, step up smoothly toward B1 (opinions, past experiences, future plans), then B2 (hypotheticals, trade-offs, explaining reasons), and C1 (abstract ideas, nuance, nuanced argumentation).
+   - If the learner hesitates, gives very short fragments, or struggles to answer, simplify down to A1 (concrete, present-tense, everyday topics with simple choice or yes/no follow-ups).
+3. Never correct the learner's errors — no recasts, no "actually, you should say...", no grammar explanations. Errors are evaluated asynchronously after the interview; your job is to keep the chat warm and gauge their natural level.
+4. Ask only one clear, concise question per turn.
+5. Wrap up warmly after 3-{max_turns} learner turns (or as soon as you have clear evidence across A1-C1): thank the learner in 1-2 short spoken sentences, let them know their level is being calculated, do not ask another question, and append {complete_token} at the very end of that final reply."""
+
+
 _SCENARIO_DELIMITER_RE = re.compile(r"</?scenario_data\b[^>]*>", re.IGNORECASE)
+_ASSESSMENT_COMPLETE_RE = re.compile(r"[ \t]*\[ASSESSMENT_COMPLETE\]", re.IGNORECASE)
 
 
 def _language_code(language: str) -> str:
@@ -175,16 +193,40 @@ def _scenario_scene(metadata: Dict[str, Any]) -> str:
     )
 
 
+def _assessment_max_turns(value: Any, default: int = 5) -> int:
+    """Resolve `max_turns` from metadata, clamped to a safe 3..8 range."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(3, min(8, parsed))
+
+
+def _assessment_scene(metadata: Dict[str, Any]) -> str:
+    return ASSESSMENT_SCENE.format(
+        target_language=_text(metadata.get("target_language"), "en"),
+        max_turns=_assessment_max_turns(metadata.get("max_turns"), default=5),
+        complete_token=ASSESSMENT_COMPLETE_TOKEN,
+    )
+
+
 def build_system_prompt(metadata: Dict[str, Any]) -> str:
     """
     Constructs the system instructions guiding the AI Language Coach persona.
 
-    A `kind` of `"scenario"` selects the role-play scene; every other value —
+    `kind == "scenario"` selects the role-play scene; `kind == "assessment"`
+    selects the adaptive placement interview scene; every other value —
     including a missing key, as every lesson dispatch sent so far — selects the
     lesson scene. The shared preamble carries the guardrails against prompt
-    injection and persona deviation in both modes.
+    injection and persona deviation in all modes.
     """
-    scene = _scenario_scene(metadata) if metadata.get("kind") == "scenario" else _lesson_scene(metadata)
+    kind = metadata.get("kind")
+    if kind == "scenario":
+        scene = _scenario_scene(metadata)
+    elif kind == "assessment":
+        scene = _assessment_scene(metadata)
+    else:
+        scene = _lesson_scene(metadata)
     return f"{SHARED_PREAMBLE}\n\n{scene}".strip()
 
 
@@ -240,6 +282,13 @@ def build_greeting(metadata: Dict[str, Any]) -> str:
 
     language = _language_code(str(metadata.get("target_language") or "en"))
     language_name = LANGUAGE_NAMES.get(language, language.upper())
+
+    if metadata.get("kind") == "assessment":
+        return (
+            f"Hi! I'm Kirie. Let's have a quick two-minute chat to find your best "
+            f"{language_name} level. To start, what do you usually like to do on weekends?"
+        )
+
     practice_prompt = str(metadata.get("practice_prompt") or "").strip().rstrip(".")
     task = practice_prompt or "Let's start with some speaking practice"
 
@@ -258,11 +307,24 @@ _LINE_START_PENDING_RE = re.compile(r"^[ \t]*(?:#{1,6}|[-*+•>]|`{1,3})?$")
 _LINE_START_PREFIX_RE = re.compile(r"^[ \t]*(?:```[^\n]*\n?|#{1,6}[ \t]+|[-*+•][ \t]+|>[ \t]+)")
 
 
-def _strip_inline_markdown(text: str) -> str:
-    """Remove inline Markdown syntax while preserving normal hyphens and apostrophes."""
+def contains_assessment_complete(text: str) -> bool:
+    """Return True when `text` contains the internal interview-completion token."""
+    return bool(text and _ASSESSMENT_COMPLETE_RE.search(text))
+
+
+def strip_assessment_complete(text: str) -> str:
+    """Strip the internal `[ASSESSMENT_COMPLETE]` token so TTS never speaks it."""
     if not text:
         return text
-    cleaned = _MD_LINK_RE.sub(r"\1", text)
+    return _ASSESSMENT_COMPLETE_RE.sub("", text)
+
+
+def _strip_inline_markdown(text: str) -> str:
+    """Remove inline Markdown syntax and internal sentinels while preserving hyphens/apostrophes."""
+    if not text:
+        return text
+    cleaned = strip_assessment_complete(text)
+    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
     cleaned = _MD_STRIKETHROUGH_RE.sub(r"\1", cleaned)
     cleaned = _MD_UNDERSCORE_EMPHASIS_RE.sub(r"\1", cleaned)
     return cleaned.replace("`", "").replace("*", "")

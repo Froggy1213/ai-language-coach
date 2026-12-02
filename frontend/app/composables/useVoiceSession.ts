@@ -31,6 +31,7 @@ export type VoiceSessionUiStatus = 'idle' | 'requesting' | 'connecting' | 'conne
 export type VoicePracticeSubject =
   | { lessonCardId: string }
   | { scenarioCode: string }
+  | { assessment: true }
 
 /**
  * Why the backend refused to start a session, when the reason is money rather
@@ -237,11 +238,13 @@ export function useVoiceSession(options: UseVoiceSessionOptions = {}) {
       }
     }
 
-    // Exactly one variable: the backend treats the pair as XOR and uses the
-    // presence of a key, not its value, to choose the practice subject.
+    // Exactly one variable: the backend enforces a strict 3-way XOR and uses
+    // the presence of a key to choose lesson, scenario, or placement interview.
     const variables = 'lessonCardId' in subject
       ? { lessonCardId: subject.lessonCardId }
-      : { scenarioCode: subject.scenarioCode }
+      : 'scenarioCode' in subject
+        ? { scenarioCode: subject.scenarioCode }
+        : { assessment: true }
 
     const { data, error: failure } = await $urql
       .mutation<{ requestVoiceToken: VoiceSession }>(REQUEST_VOICE_TOKEN_MUTATION, variables)

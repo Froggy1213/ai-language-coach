@@ -61,6 +61,7 @@ export const errors = {
   billingCancelFailed: 'サブスクリプションを解約できませんでした。通信状況を確認して、もう一度お試しください。',
   voiceStartFailed: 'サーバーで会話セッションを開始できませんでした。しばらくしてからお試しください。',
   voiceDailyLimitReached: '本日の会話セッションの上限に達しました。明日また試してください。',
+  voiceAssessmentLimitReached: '本日のレベル判定会話の上限に達しました。クイックスタートまたは録音で判定できます。',
   lessonCardNotFound: 'このレッスンはロードマップにありません。',
   lessonCardLocked: 'このレッスンはまだ開いていません。',
   lessonCardNotReady: 'このレッスンはまだ練習できません。',
@@ -141,7 +142,7 @@ export const verifyEmail = {
 
 export const register = {
   title: 'はじめる',
-  subtitle: 'レベル判定は次のステップで、話すだけで終わります。',
+  subtitle: 'レベル判定は次のステップで。AIとの2分間の会話、またはレベル選択ですぐ始められます。',
   name: 'お名前',
   email: 'メールアドレス',
   password: 'パスワード',
@@ -178,6 +179,15 @@ export const today = {
     minutes: '会話した時間',
   },
   streakHint: '毎日少しずつ話すのが、いちばん早い上達です。',
+  calibration: {
+    badge: '実力を調整中',
+    progress: (remaining: number) => `あと${remaining}回の会話でレベルを自動調整します`,
+    adjustedTitle: 'レベルが自動調整されました',
+    adjustedBody: (prev: string, next: string) =>
+      `最近の会話をもとに、CEFRレベルを ${prev} → ${next} に調整しました。ロードマップも現在の実力に合わせて更新されています。`,
+    viewRoadmap: 'ロードマップを見る',
+    dismiss: '閉じる',
+  },
 } as const
 
 export const roadmap = {
@@ -455,16 +465,37 @@ export const review = {
 
 export const level = {
   title: 'レベル判定',
-  subtitle: '1分ほど英語で話してください。CEFRレベルを判定し、ロードマップを組み直します。',
-  steps: ['録音の同意', '録音', '判定'] as const,
-  consentTitle: '録音の前に',
+  subtitle: 'AI講師と2分ほど英語で話すか、いまのレベルを選んで始められます。',
+  steps: ['録音の同意', '会話', '判定'] as const,
+  consentTitle: '音声会話の前に',
   consentPoints: [
-    '録音は安全なストレージに直接送られ、文字起こしの直後に削除されます。',
-    '残るのは文字起こしと評価だけです。ロードマップに必要なためです。',
-    '録音はいつでも中断できます。送信されなければ何も残りません。',
+    '音声は安全な通信で処理され、文字起こしと評価だけが保存されます。',
+    '保存された内容はロードマップの作成とレベルの自動調整に使われます。',
+    '会話はいつでも中断できます。',
   ],
-  consentLabel: 'レベル判定のための録音と音声処理に同意します。',
+  consentLabel: 'レベル判定のための音声録音と処理に同意します。',
   consentCta: '同意して進む',
+  interviewTitle: 'Kirieと2分間話す',
+  interviewBody:
+    '簡単な質問から始まり、あなたの返答に合わせて会話の難しさが変わります。間違いを気にせず自然に話してください。',
+  interviewHint: '目安: 3〜5往復（約2分）で自動的にまとまります。途中で終了することもできます。',
+  interviewStart: 'インタビューを始める',
+  interviewFallbackTitle: '音声チャットがつながらない場合',
+  interviewFallbackBody: '1分間の自己紹介を録音して判定するか、下のクイックスタートから始められます。',
+  interviewUseMonologue: '1分間の録音で判定する',
+  interviewBackToChat: 'AIとの会話に戻る',
+  fastStartTitle: 'すぐに始める（レベルを選ぶ）',
+  fastStartBody: 'あとから会話するうちに、最初の2〜3回で実力に合わせて自動でレベルを調整します。',
+  fastStartSkip: '初心者（A1）からすぐ始める',
+  fastStartSubmitting: 'ロードマップを準備しています…',
+  fastStartError: 'レベルを設定できませんでした。もう一度お試しください。',
+  cefrOptions: [
+    { code: 'A1', label: 'A1', desc: '基礎から始めたい' },
+    { code: 'A2', label: 'A2', desc: '簡単な日常会話ができる' },
+    { code: 'B1', label: 'B1', desc: '身近な話題を説明できる' },
+    { code: 'B2', label: 'B2', desc: '仕事や議論で意見が言える' },
+    { code: 'C1', label: 'C1', desc: '複雑な内容も流暢に話せる' },
+  ] as const,
   readyTitle: '自己紹介を話してください',
   readyBody:
     '仕事や趣味、先週末にしたこと、今年の目標など。内容より、英語で話し続けることが大切です。',

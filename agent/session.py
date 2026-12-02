@@ -12,10 +12,11 @@ is only the order they run in and the policy around the failures.
 import asyncio
 import inspect
 import json
-from typing import Any, Awaitable, Callable, Dict, Optional
+import time
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 if __package__:  # imported as `agent.session`
-    from .backend import close_http_session, report_session_failure
+    from .backend import close_http_session, report_session_complete, report_session_failure
     from .dialogue import create_llm
     from .livekit_compat import (
         Agent,
@@ -33,6 +34,8 @@ if __package__:  # imported as `agent.session`
     from .prompts import (
         build_greeting,
         build_system_prompt,
+        contains_assessment_complete,
+        strip_assessment_complete,
         strip_markdown_for_tts,
         strip_markdown_stream,
     )
@@ -42,7 +45,7 @@ if __package__:  # imported as `agent.session`
     from .turn_metrics import extract_user_transcript
     from .turn_tracker import TurnMetricsTracker
 else:  # run as a flat script: `python agent.py`, the container layout, the tests
-    from backend import close_http_session, report_session_failure
+    from backend import close_http_session, report_session_complete, report_session_failure
     from dialogue import create_llm
     from livekit_compat import (
         Agent,
@@ -60,6 +63,8 @@ else:  # run as a flat script: `python agent.py`, the container layout, the test
     from prompts import (
         build_greeting,
         build_system_prompt,
+        contains_assessment_complete,
+        strip_assessment_complete,
         strip_markdown_for_tts,
         strip_markdown_stream,
     )
@@ -72,6 +77,12 @@ else:  # run as a flat script: `python agent.py`, the container layout, the test
 
 # Maximum voice session duration in seconds (HIGH-04). Defaults to 15 minutes (900 seconds).
 VOICE_MAX_SESSION_SECONDS = _env_float("VOICE_MAX_SESSION_SECONDS", 900.0)
+
+# Maximum duration for an adaptive 2-minute placement interview (in seconds).
+ASSESSMENT_MAX_SESSION_SECONDS = _env_float("ASSESSMENT_MAX_SESSION_SECONDS", 150.0)
+
+# Short grace delay after the closing assistant message is committed so final TTS audio finishes playing.
+ASSESSMENT_COMPLETION_GRACE_SECONDS = _env_float("ASSESSMENT_COMPLETION_GRACE_SECONDS", 1.5)
 
 # Grace window before shutting the job down after the last remote participant
 # disconnects, so brief mobile network blips can reconnect without losing the call.
@@ -169,14 +180,110 @@ def _decode_metadata(ctx) -> Dict[str, Any]:
         return {}
 
     logger.info(
-        "Received session metadata: session_id=%s room_name=%s grammar_point=%s target_language=%s level=%s",
+        "Received session metadata: session_id=%s room_name=%s kind=%s grammar_point=%s target_language=%s level=%s",
         parsed.get("session_id"),
         parsed.get("room_name"),
+        parsed.get("kind"),
         parsed.get("grammar_point"),
         parsed.get("target_language"),
         parsed.get("level"),
     )
     return parsed
+
+
+def _resolve_max_session_seconds(metadata: Dict[str, Any]) -> float:
+    """Resolve the session duration cap, using a tight ~2.5-minute cap for assessments."""
+    if metadata.get("kind") == "assessment":
+        raw_cap = metadata.get("max_duration_sec")
+        if raw_cap is not None:
+            try:
+                parsed = float(raw_cap)
+                if parsed > 0:
+                    return max(30.0, min(parsed, 300.0))
+            except (TypeError, ValueError):
+                pass
+        return _env_float("ASSESSMENT_MAX_SESSION_SECONDS", ASSESSMENT_MAX_SESSION_SECONDS)
+    return _env_float("VOICE_MAX_SESSION_SECONDS", VOICE_MAX_SESSION_SECONDS)
+
+
+def _assessment_max_turns(metadata: Dict[str, Any], default: int = 5) -> int:
+    """Resolve `max_turns` for assessment mode, clamped to 3..8."""
+    raw = metadata.get("max_turns")
+    if raw is None:
+        return default
+    try:
+        return max(3, min(8, int(raw)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _extract_conversation_item(event: Any) -> tuple[Optional[str], Optional[str]]:
+    """Return `(role, text)` from a `conversation_item_added` event, or `(None, None)`."""
+    item = getattr(event, "item", event)
+    role = getattr(item, "role", None)
+    if not isinstance(role, str) or role not in {"user", "assistant"}:
+        return None, None
+
+    text = getattr(item, "text_content", None)
+    if not isinstance(text, str) or not text.strip():
+        content = getattr(item, "content", None)
+        if isinstance(content, str):
+            text = content
+        elif isinstance(content, (list, tuple)):
+            text = " ".join(str(part) for part in content if isinstance(part, str))
+        else:
+            text = None
+
+    if not isinstance(text, str) or not text.strip():
+        return None, None
+    return role, text.strip()
+
+
+class AssessmentSessionController:
+    """Tracks turns, transcript, and completion reporting for `kind == "assessment"`."""
+
+    def __init__(self, session_id: Optional[int], max_turns: int = 5):
+        self.session_id = session_id
+        self.max_turns = max_turns
+        self.started_at = time.monotonic()
+        self.transcript: List[Dict[str, str]] = []
+        self.user_turns = 0
+        self.should_finish = False
+        self.completion_reported = False
+
+    def record_turn(self, role: str, raw_text: Optional[str]) -> bool:
+        """Record a user/assistant turn. Returns True if this turn triggers interview completion."""
+        if role not in {"user", "assistant"} or not raw_text:
+            return False
+
+        has_sentinel = role == "assistant" and contains_assessment_complete(raw_text)
+        cleaned = strip_assessment_complete(raw_text).strip()
+        if cleaned:
+            self.transcript.append({"role": role, "text": cleaned})
+
+        if role == "user":
+            self.user_turns += 1
+            return False
+
+        if has_sentinel or self.user_turns >= self.max_turns:
+            self.should_finish = True
+            return True
+        return False
+
+    def build_payload(self, reason: str = "assessment_completed") -> Dict[str, Any]:
+        duration_sec = max(1, int(round(time.monotonic() - self.started_at)))
+        return {
+            "reason": reason,
+            "user_turns": self.user_turns,
+            "duration_sec": duration_sec,
+            "transcript": list(self.transcript),
+        }
+
+    async def report_completion_once(self, reason: str = "assessment_completed") -> bool:
+        if self.completion_reported or not self.session_id or self.user_turns == 0:
+            return False
+        self.completion_reported = True
+        return await report_session_complete(self.session_id, self.build_payload(reason=reason))
 
 
 def _session_id_from(metadata: Dict[str, Any]) -> Optional[int]:
@@ -455,7 +562,9 @@ async def entrypoint(ctx: JobContext):
     # 1. Parse metadata passed from Laravel's StartVoiceSession (App\Voice\StartVoiceSession)
     metadata = _decode_metadata(ctx)
     session_id = _session_id_from(metadata)
-    grammar_point = str(metadata.get("grammar_point") or "General practice")
+    kind = str(metadata.get("kind") or "lesson")
+    default_topic = "CEFR assessment" if kind == "assessment" else "General practice"
+    grammar_point = str(metadata.get("grammar_point") or default_topic)
     target_language = str(metadata.get("target_language") or "en")
 
     # Tag every captured event with enough context to find the session without
@@ -536,8 +645,17 @@ async def entrypoint(ctx: JobContext):
 
         # 4. Run session
         duration_task: Optional[asyncio.Task] = None
+        completion_task: Optional[asyncio.Task] = None
+        assessment_ctrl: Optional[AssessmentSessionController] = (
+            AssessmentSessionController(
+                session_id=session_id,
+                max_turns=_assessment_max_turns(metadata),
+            )
+            if kind == "assessment"
+            else None
+        )
         try:
-            max_session_seconds = _env_float("VOICE_MAX_SESSION_SECONDS", VOICE_MAX_SESSION_SECONDS)
+            max_session_seconds = _resolve_max_session_seconds(metadata)
 
             cancel_disconnect_grace = _register_participant_disconnect(ctx, room_name)
 
@@ -557,9 +675,38 @@ async def entrypoint(ctx: JobContext):
                 )
                 _subscribe_turn_metrics(session, tracker)
 
+                if assessment_ctrl is not None and hasattr(session, "on"):
+                    async def _finish_assessment_after_playout() -> None:
+                        grace = _env_float(
+                            "ASSESSMENT_COMPLETION_GRACE_SECONDS",
+                            ASSESSMENT_COMPLETION_GRACE_SECONDS,
+                        )
+                        if grace > 0:
+                            await asyncio.sleep(grace)
+                        try:
+                            await tracker.drain(timeout=TURN_DRAIN_TIMEOUT_SECONDS)
+                        except Exception as exc:
+                            logger.warning("Could not flush pending turn metrics: %s", exc)
+                            tracker.close()
+                        await assessment_ctrl.report_completion_once(reason="assessment_completed")
+                        await _shutdown_context(ctx, reason="assessment_completed")
+
+                    @session.on("conversation_item_added")
+                    def _on_assessment_item(ev: Any) -> None:
+                        nonlocal completion_task
+                        role, text = _extract_conversation_item(ev)
+                        if not role or not text:
+                            return
+                        if assessment_ctrl.record_turn(role, text) and (
+                            completion_task is None or completion_task.done()
+                        ):
+                            completion_task = asyncio.create_task(_finish_assessment_after_playout())
+
                 async def _cleanup_tracker() -> None:
                     if duration_task and not duration_task.done():
                         duration_task.cancel()
+                    if completion_task and not completion_task.done() and completion_task is not asyncio.current_task():
+                        completion_task.cancel()
                     cancel_disconnect_grace()
                     # Flush before closing: the room is already gone by the time
                     # shutdown callbacks run, and the turn still in flight is the
@@ -569,6 +716,10 @@ async def entrypoint(ctx: JobContext):
                     except Exception as exc:
                         logger.warning("Could not flush pending turn metrics: %s", exc)
                         tracker.close()
+                    if assessment_ctrl is not None:
+                        await assessment_ctrl.report_completion_once(
+                            reason="assessment_session_ended"
+                        )
                     await close_http_session()
 
                 if hasattr(ctx, "add_shutdown_callback"):
@@ -583,6 +734,8 @@ async def entrypoint(ctx: JobContext):
 
                 # One text-to-speech call, no model in the loop: see build_greeting.
                 greeting_text = strip_markdown_for_tts(build_greeting(metadata))
+                if assessment_ctrl is not None:
+                    assessment_ctrl.record_turn("assistant", greeting_text)
                 tracker.set_greeting_active(True)
                 try:
                     await session.say(greeting_text, allow_interruptions=True)
@@ -639,6 +792,9 @@ async def entrypoint(ctx: JobContext):
 
 
 __all__ = [
+    "ASSESSMENT_COMPLETION_GRACE_SECONDS",
+    "ASSESSMENT_MAX_SESSION_SECONDS",
+    "AssessmentSessionController",
     "PARTICIPANT_DISCONNECT_GRACE_SECONDS",
     "VOICE_MAX_SESSION_SECONDS",
     "_wait_for_learner",

@@ -3,7 +3,10 @@
 namespace App\Models;
 
 use App\Enums\CefrLevel;
+use App\Enums\LevelSource;
 use App\Enums\RoadmapStatus;
+use App\Enums\VoiceSessionKind;
+use App\Enums\VoiceSessionStatus;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailNotification;
 use Database\Factories\UserFactory;
@@ -46,6 +49,11 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'current_level' => CefrLevel::class,
+            'level_source' => LevelSource::class,
+            'previous_level' => CefrLevel::class,
+            'level_placed_at' => 'datetime',
+            'last_calibrated_at' => 'datetime',
+            'calibration_dismissed_at' => 'datetime',
             'voice_consent_at' => 'datetime',
         ];
     }
@@ -88,6 +96,26 @@ class User extends Authenticatable implements MustVerifyEmail
         ])->save();
 
         return true;
+    }
+
+    /**
+     * Count completed lesson/scenario voice sessions since placement for continuous calibration.
+     */
+    public function qualifyingCalibrationSessionsCount(): int
+    {
+        if ($this->level_source === null || $this->level_source === LevelSource::Calibrated) {
+            return 0;
+        }
+
+        $query = $this->voiceSessions()
+            ->whereIn('kind', [VoiceSessionKind::Lesson, VoiceSessionKind::Scenario])
+            ->where('status', VoiceSessionStatus::Completed);
+
+        if ($this->level_placed_at !== null) {
+            $query->where('created_at', '>=', $this->level_placed_at);
+        }
+
+        return $query->count();
     }
 
     /**

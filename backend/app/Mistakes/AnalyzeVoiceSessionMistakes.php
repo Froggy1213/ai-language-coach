@@ -2,6 +2,7 @@
 
 namespace App\Mistakes;
 
+use App\Assessments\LevelCalibrator;
 use App\Enums\RoadmapStatus;
 use App\Grammar\LessonUnlocks;
 use App\GraphQL\Subscriptions\SessionFeedbackReady;
@@ -59,6 +60,7 @@ final class AnalyzeVoiceSessionMistakes implements ShouldQueue
         MistakeAnalyzer $analyzer,
         BroadcastsSubscriptions $broadcasts,
         ?GoalReviewer $goalReviewer = null,
+        ?LevelCalibrator $calibrator = null,
     ): void {
         $session = $this->session->fresh();
 
@@ -196,6 +198,11 @@ final class AnalyzeVoiceSessionMistakes implements ShouldQueue
         }
 
         $this->storeGoalReview($session, $goalReviewer);
+
+        $freshUser = $session->user?->fresh();
+        if ($freshUser !== null) {
+            ($calibrator ?? app(LevelCalibrator::class))->evaluateIfReady($freshUser);
+        }
 
         try {
             $broadcasts->broadcast(new SessionFeedbackReady, 'sessionFeedbackReady', $session->fresh());

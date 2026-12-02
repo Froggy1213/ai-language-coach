@@ -36,6 +36,12 @@ export const ME_QUERY = /* GraphQL */ `
       emailVerifiedAt
       targetLanguage
       currentLevel
+      levelSource
+      previousLevel
+      lastCalibratedAt
+      calibrationDismissedAt
+      calibrationSessionsCount
+      calibrationTargetCount
       voiceConsentAt
       latestAssessment {
         id
@@ -259,16 +265,16 @@ export const DELETE_CUSTOM_SCENARIO_MUTATION = /* GraphQL */ `
 `
 
 /**
- * One mutation for both practice modes.
+ * One mutation for all spoken modes (lesson, scenario, or placement interview).
  *
- * The backend enforces exactly one of the two arguments (XOR); sending exactly
- * one is what makes the session a lesson or a scenario. Both variables stay
- * optional in the document because that is how the SDL declares them.
+ * The backend enforces a strict 3-way XOR; sending exactly one variable
+ * selects the mode.
  */
 export const REQUEST_VOICE_TOKEN_MUTATION = /* GraphQL */ `
-  mutation RequestVoiceToken($lessonCardId: ID, $scenarioCode: String) {
-    requestVoiceToken(lessonCardId: $lessonCardId, scenarioCode: $scenarioCode) {
+  mutation RequestVoiceToken($lessonCardId: ID, $scenarioCode: String, $assessment: Boolean) {
+    requestVoiceToken(lessonCardId: $lessonCardId, scenarioCode: $scenarioCode, assessment: $assessment) {
       id
+      kind
       status
       livekitUrl
       livekitToken
@@ -290,6 +296,25 @@ export const REQUEST_VOICE_TOKEN_MUTATION = /* GraphQL */ `
           category
         }
       }
+    }
+  }
+`
+
+export const SELECT_INITIAL_LEVEL_MUTATION = /* GraphQL */ `
+  mutation SelectInitialLevel($level: CefrLevel!, $source: LevelSource!) {
+    selectInitialLevel(level: $level, source: $source) {
+      id
+      currentLevel
+      levelSource
+    }
+  }
+`
+
+export const DISMISS_CALIBRATION_NOTICE_MUTATION = /* GraphQL */ `
+  mutation DismissCalibrationNotice {
+    dismissCalibrationNotice {
+      id
+      calibrationDismissedAt
     }
   }
 `

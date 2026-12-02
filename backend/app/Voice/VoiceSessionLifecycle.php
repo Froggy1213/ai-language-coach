@@ -2,9 +2,12 @@
 
 namespace App\Voice;
 
+use App\Assessments\AnalyzeInterviewAssessment;
+use App\Enums\AssessmentStatus;
 use App\Enums\VoiceSessionFailReason;
 use App\Enums\VoiceSessionStatus;
 use App\Mistakes\AnalyzeVoiceSessionMistakes;
+use App\Models\Assessment;
 use App\Models\VoiceSession;
 use App\Observability\PublishSessionMetrics;
 use App\Observability\PublishTurnMetrics;
@@ -198,6 +201,7 @@ final class VoiceSessionLifecycle
             $isLearnerUtterance = ($turnTranscript !== '') && (($turn['type'] ?? null) !== 'analysis');
 
             if ($session->status->isTerminal()
+                && ! $session->isAssessment()
                 && $isLearnerUtterance
                 && ! $session->mistakes()->exists()
                 && ! $session->hasAnalysisMarker()
@@ -283,13 +287,94 @@ final class VoiceSessionLifecycle
                 // never delays a webhook LiveKit would then retry.
                 PublishSessionMetrics::dispatch($session->id)->afterCommit();
 
-                if ($session->hasLearnerUtterances()) {
+                if ($session->isAssessment()) {
+                    if ($to === VoiceSessionStatus::Completed && $session->hasLearnerUtterances()) {
+                        $this->createInterviewAssessmentIfNeeded($session);
+                    }
+                } elseif ($session->hasLearnerUtterances()) {
                     $this->dispatchAnalysis($session);
                 }
             }
 
             return true;
         });
+    }
+
+    /**
+     * Idempotently create an `Assessment` row for a completed assessment voice session
+     * and dispatch `AnalyzeInterviewAssessment`.
+     *
+     * @param  list<array{role: string, text: string}>|null  $dialogue
+     */
+    public function ensureInterviewAssessment(int $sessionId, ?array $dialogue = null, ?int $userTurns = null): ?Assessment
+    {
+        return DB::transaction(function () use ($sessionId, $dialogue, $userTurns): ?Assessment {
+            $session = VoiceSession::query()
+                ->where('id', $sessionId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $session instanceof VoiceSession || ! $session->isAssessment()) {
+                return null;
+            }
+
+            return $this->createInterviewAssessmentIfNeeded($session, $dialogue, $userTurns);
+        });
+    }
+
+    /**
+     * @param  list<array{role: string, text: string}>|null  $dialogue
+     */
+    private function createInterviewAssessmentIfNeeded(
+        VoiceSession $session,
+        ?array $dialogue = null,
+        ?int $userTurns = null,
+    ): ?Assessment {
+        $existing = Assessment::query()
+            ->where('voice_session_id', $session->getKey())
+            ->first();
+
+        if ($existing instanceof Assessment) {
+            return $existing;
+        }
+
+        $learnerUtterances = [];
+        if (is_array($dialogue)) {
+            foreach ($dialogue as $turn) {
+                if (($turn['role'] ?? 'user') !== 'assistant') {
+                    $text = trim((string) ($turn['text'] ?? ''));
+                    if ($text !== '') {
+                        $learnerUtterances[] = $text;
+                    }
+                }
+            }
+        }
+
+        if ($learnerUtterances === []) {
+            $learnerUtterances = $session->learnerUtterances();
+        }
+
+        if ($learnerUtterances === []) {
+            return null;
+        }
+
+        $assessment = Assessment::query()->create([
+            'user_id' => $session->user_id,
+            'voice_session_id' => $session->getKey(),
+            'source' => 'voice_interview',
+            'status' => AssessmentStatus::Processing,
+            'audio_url' => null,
+            'raw_data' => array_filter([
+                'dialogue' => $dialogue,
+                'transcript' => implode("\n", $learnerUtterances),
+                'duration_seconds' => $session->duration_sec,
+                'user_turns' => $userTurns ?? count($learnerUtterances),
+            ], static fn (mixed $value): bool => $value !== null),
+        ]);
+
+        AnalyzeInterviewAssessment::dispatch($assessment)->afterCommit();
+
+        return $assessment;
     }
 
     /**

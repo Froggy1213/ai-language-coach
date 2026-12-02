@@ -118,4 +118,20 @@ return [
         'timeout_seconds' => (int) env('SCENARIO_DRAFT_TIMEOUT', 60),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Adaptive Voice Placement Interview & Continuous Calibration
+    |--------------------------------------------------------------------------
+    */
+
+    'interview' => [
+        'max_turns' => (int) env('ASSESSMENT_INTERVIEW_MAX_TURNS', 5),
+        'max_duration_seconds' => (int) env('ASSESSMENT_INTERVIEW_MAX_DURATION_SECONDS', 150),
+        'daily_limit' => (int) env('ASSESSMENT_INTERVIEW_DAILY_LIMIT', 3),
+    ],
+
+    'calibration' => [
+        'session_threshold' => (int) env('ASSESSMENT_CALIBRATION_SESSION_THRESHOLD', 3),
+    ],
+
 ];

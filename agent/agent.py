@@ -89,6 +89,7 @@ build_system_prompt = prompts.build_system_prompt
 
 _InternalResponse = backend._InternalResponse
 _post_internal = backend._post_internal
+report_session_complete = backend.report_session_complete
 report_session_failure = backend.report_session_failure
 report_session_turn = backend.report_session_turn
 

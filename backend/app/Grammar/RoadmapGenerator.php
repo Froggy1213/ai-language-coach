@@ -2,11 +2,14 @@
 
 namespace App\Grammar;
 
+use App\Enums\CefrLevel;
 use App\Enums\LessonCardStatus;
 use App\Enums\RoadmapStatus;
+use App\Enums\VoiceSessionStatus;
 use App\Models\GrammarPoint;
 use App\Models\Roadmap;
 use App\Models\User;
+use App\Models\VoiceSession;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -46,6 +49,79 @@ final class RoadmapGenerator
     public function regenerate(User $user): Roadmap
     {
         return $this->build($user, regenerate: true);
+    }
+
+    /**
+     * Adjust the active roadmap in-place after continuous CEFR calibration
+     * without destroying lessons the learner actually practised.
+     */
+    public function recalibrate(User $user, CefrLevel $newLevel, ?CefrLevel $previousLevel = null): Roadmap
+    {
+        $contents = $this->orderedContents($user->target_language);
+
+        return DB::transaction(function () use ($user, $newLevel, $previousLevel, $contents): Roadmap {
+            User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+
+            $roadmap = $user->roadmap()->lockForUpdate()->first();
+
+            if (! $roadmap instanceof Roadmap) {
+                return $this->build($user, regenerate: false);
+            }
+
+            $practisedCardIds = VoiceSession::query()
+                ->where('user_id', $user->getKey())
+                ->whereNotNull('lesson_card_id')
+                ->where('status', VoiceSessionStatus::Completed)
+                ->pluck('lesson_card_id')
+                ->all();
+            $practisedLookup = array_fill_keys($practisedCardIds, true);
+
+            $cards = $roadmap->lessonCards()
+                ->with('grammarPoint')
+                ->lockForUpdate()
+                ->get();
+
+            $isDowngrade = $previousLevel instanceof CefrLevel && $newLevel->rank() < $previousLevel->rank();
+
+            foreach ($cards as $card) {
+                $pointLevel = $card->grammarPoint?->level;
+                if (! $pointLevel instanceof CefrLevel) {
+                    continue;
+                }
+
+                if ($pointLevel->rank() < $newLevel->rank()) {
+                    if ($card->status !== LessonCardStatus::Completed) {
+                        $card->update(['status' => LessonCardStatus::Completed]);
+                    }
+                } elseif (
+                    $isDowngrade
+                    && $card->status === LessonCardStatus::Completed
+                    && $pointLevel->rank() < $previousLevel->rank()
+                    && ! isset($practisedLookup[$card->getKey()])
+                ) {
+                    // Revert only pre-completed cards from an over-optimistic fast-start;
+                    // cards the learner actually practised stay completed.
+                    $card->update(['status' => LessonCardStatus::Locked]);
+                }
+            }
+
+            if ($contents !== []) {
+                $roadmap->update(['title' => $this->title($user, $contents)]);
+            }
+
+            $mistakeCodes = $this->unlocks->mistakeCodesForUser($user->getKey(), $user->target_language);
+            $forceIds = $mistakeCodes === []
+                ? []
+                : GrammarPoint::query()
+                    ->where('language', $user->target_language)
+                    ->whereIn('code', $mistakeCodes)
+                    ->pluck('id')
+                    ->all();
+
+            $this->unlocks->syncRoadmap($roadmap, $forceIds);
+
+            return $roadmap->refresh();
+        });
     }
 
     private function build(User $user, bool $regenerate): Roadmap

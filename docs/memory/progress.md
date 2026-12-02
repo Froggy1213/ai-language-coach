@@ -1,43 +1,46 @@
 # Progress
 
-Updated: 2026-11-20 · session: review-packages-1-4 — полный цикл правок по код-ревью (Пакеты 1–4)
+Updated: 2026-12-02 · session: adaptive-voice-assessment — адаптивное 2-минутное голосовое интервью, быстрый старт и авто-калибровка уровня
 
 ## Сейчас
 
-Ветка `main` (все изменения Пакетов 1–4 в рабочем дереве, не закоммичены). Закрыты все четыре пакета из полного код-ревью репозитория:
+На ветке `main` реализованы и собраны в Docker-стеке два улучшения первичного определения уровня:
 
-- **Пакет 1 (Биллинг и Paywall):** `VoiceAllowanceResolver` исключает терминальные подписки (`canceled`, `incomplete_expired`) с приоритетом `active`/`trialing` и откатом на 30 free-минут/мес; обе границы `monthlyWindow` считаются от исходного `$anchor` (фикс 29–31 чисел); `VOICE_MINUTES_EXHAUSTED` передаёт `planCode` и `hasSubscription` в GraphQL extensions и `VoiceLimitGate.vue`; `SubscriptionSynchronizer` устойчив к вебхукам удалённых пользователей и out-of-order событиям; `StripeSdkGateway::cancelSubscription` идемпотентен при 404/`resource_missing`; `BillingCheckout` блокирует дубли при `unpaid` и отдаёт `BILLING_NO_SUBSCRIPTION` для портала без Stripe-профиля; обновлены `useBilling.ts`, `pricing.vue` и `settings/billing.vue`.
-- **Пакет 2 (Стабильность и безопасность бэкенда):** `S3Client` использует default credential chain (ECS Task Role) при пустых ключах; 16 именованных `RateLimiter`-бакетов `gql-*` (включая `gql-review-submit` 60/мин) и повышенные лимиты `/fail` (`600,1`) и `/turns` (`1200,1`); `RoadmapLessonCards` устраняет N+1 на `Roadmap.lessonCards`; `LiveKitApi` трактует 404 в `participants`/`deleteRoom` как отсутствие комнаты; `VoiceSessionLifecycle` добавляет `activate` и запись/кап `duration_sec` при fail/abandon активной сессии; единый порядок блокировок `Roadmap -> LessonCard` и фильтрация архивных роадмапов; скраббинг экранированных кавычек, сообщений breadcrumb и новых ключей в `SentryEventScrubber`; потолок `Sm2::MAX_INTERVAL_DAYS = 365` и миграция `review_items.next_review_at` в `DATETIME`.
-- **Пакет 3 (Python-агент и фронтенд WebRTC/подписок/ошибок/Закон #4):**
-  - `agent/`: `TurnMetricsTracker.drain()` немедленно сбрасывает ожидающие ходы и ждёт `_background_tasks`; `_attach_uncorrelated_tts()` не привязывает приветствие или отменённый TTS к первому ходу; `turn_metrics.py` отбрасывает `cancelled` `LLMMetrics`; `session.py` вызывает `ctx.shutdown()` при ошибках инициализации/рантайма, ждёт grace period `6.0s` на `participant_disconnected` и чистит Markdown перед TTS; `backend.py` переиспользует `aiohttp.ClientSession` и ретраит 5xx/сетевые ошибки в `report_session_turn()`; `prompts.py` запрещает Markdown и оборачивает данные сценария в `<scenario_data>`.
-  - `frontend/`: монотонный `attemptId`, `removeAllListeners()` и `reset()` в `useVoiceSession.ts`; проверка `disposed`/`generation` после `await openLighthouseSubscription` в `useLighthouseSubscription.ts`; привязка к `pendingAssessmentId` и `onReconnect` в `useAssessment.ts` и `level.vue`; ретрай HTTP 419 в `csrf-fetch.ts`; сохранение сессии при сетевых сбоях `ME_QUERY` и показ ошибок `logout` в `useAuth.ts`; локализация сетевых/401/429/5xx ошибок в `graphql-error.ts` и `voice-errors.ts`; фиксы `reflect/[[id]].vue`, `CustomScenarioBuilder.vue` (`--surface-sunken`, сохранение `register`/`level`), `lesson/[cardId].vue` и `talk/[code].vue` (`:finishing`, смена параметра маршрута), `PronunciationPanel.vue`, `UiNotice.vue` (`role="alert"`), `Escape` в модалках, `additionalTypenames: ['ReviewItem']` для `dueCount`, обновление Deepgram/Resend и опечатки в `strings.ts`, вынос всех захардкоженных японских строк в `strings.ts` (Закон #4).
-- **Пакет 4 (Инфраструктура, Docker, CI/CD и гигиена):** S3 `Suspended` версионирование + 1-дневная очистка noncurrent/multipart в `s3.tf`; Cloud Map DNS для Reverb (`REVERB_SCHEME=http`, SG 8081), сужение ALB до `/app/*`, `scheduler` ECS сервис (` www-data`), `cloudwatch:PutMetricData` и `ignore_changes = [desired_count]` в `ecs.tf`; пустой `SENTRY_DSN` в `secrets.tf`; гейт `cd.yml` через `workflow_run` от `CI` и деплой по immutable тегам `sha-<commit>`; фикс фильтра и SNS алармов в `cloudwatch.tf`; `7882/udp` + Caddy TLS `:443` на LiveKit EC2 и проверка `https://$LIVEKIT_HOST/` в `smoke-test.sh`; не-root `www-data` таргеты в `backend/Dockerfile`, чистка `docker-compose*.yml`, дефолт `'opcache'` и `storage_ttl = 3600` в `config/lighthouse.php`, удаление `voice-samples/*.mp3` и `docker/livekit.yaml`, актуализация `README.md`.
+- **Backend (`backend/`):**
+  - Добавлены enum'ы `VoiceSessionKind` (`lesson`, `scenario`, `assessment`) и `LevelSource` (`voice_interview`, `monologue`, `self_selected`, `skipped`, `calibrated`), зарегистрированные через `NativeEnumType` и зеркалированные в `backend/graphql/codegen-enums.graphql`.
+  - `requestVoiceToken` принимает `assessment: Boolean` с 3-way XOR-валидацией (`PracticeSubject::assessment()`) и дневным лимитом интервью (`VOICE_ASSESSMENT_LIMIT_REACHED`, 3/день). `VoiceAgentDispatcher::jobMetadata()` передаёт `kind: "assessment"`, `max_turns: 5`, `max_duration_sec: 150`.
+  - Добавлен внутренний эндпоинт `POST /api/internal/sessions/{session}/complete` (`CompleteVoiceSessionController` под `X-Internal-Secret`), fallback-обработка закрытия комнаты в `VoiceSessionLifecycle`, джоба `AnalyzeInterviewAssessment`, методы `DeepSeekCefrAssessor::assessInterview()` и `assessCalibration()`, а также очистка `raw_data.dialogue` в `PurgeTranscripts`.
+  - Для быстрого старта и непрерывной калибровки добавлены миграции (`2026_12_02_000001`–`000003`), мутации `selectInitialLevel` и `dismissCalibrationNotice`, поля калибровки у `User`, `LevelCalibrator` (срабатывает в `AnalyzeVoiceSessionMistakes` после 3 завершённых `lesson`/`scenario` сессий с репликами ученика) и `RoadmapGenerator::recalibrate()` с сохранением пройденных уроков.
+- **Agent (`agent/`):**
+  - В `agent/prompts.py` добавлена сцена `ASSESSMENT_SCENE` (старт с ~A2 вопроса, адаптация A1–C1 за 3–5 ходов, запрет исправлений, маркер `[ASSESSMENT_COMPLETE]` с вырезанием до TTS в `strip_markdown_for_tts` / `strip_markdown_stream`).
+  - В `agent/backend.py` и `agent/session.py` добавлены `report_session_complete()` и `AssessmentSessionController` (лимит 150 с, учёт ходов и транскрипта, отчёт при завершении или раннем отключении).
+- **Frontend (`frontend/`):**
+  - На `/level` основным путём стало 2-минутное голосовое интервью через `ConversationStage` + `useConversation` (`{ assessment: true }`) с подпиской `assessmentReady` и защитой `checkNow()` от устаревшего `previousAssessmentId`; добавлен быстрый старт (`A1`–`C1` или пропуск), а 1-минутная запись монолога оставлена как fallback.
+  - На `/` добавлены прогресс-бейдж калибровки и закрываемое уведомление о смене уровня; вся японская копия вынесена в `frontend/app/constants/strings.ts`, `frontend/app/types/graphql.ts` обновлён через `codegen`.
+- **Docker (`docker compose --profile full`):** пересобраны образы `api`, `web` и `voice-agent`, пересозданы и работают все 10 сервисов (`Up (healthy)`), в `coach_api` применены все 26 миграций и сброшен кэш Lighthouse.
 
 ## Проверено
 
 - **Backend:**
-  - `cd backend && php artisan lighthouse:clear-cache` — passed.
-  - `cd backend && ./vendor/bin/pint --test` — `{"tool":"pint","result":"passed"}`.
-  - `cd backend && php artisan test --compact` (против `mysql` и `redis` в OrbStack/Docker) — `627 passed` (`3159 assertions`, `17042ms`).
+  - `cd backend && ./vendor/bin/pint --test` — passed.
+  - `cd backend && php artisan migrate:fresh --env=testing --force` (26 миграций) — passed.
+  - `CodegenEnumsTest.php` (1/1, 47 assertions) + `VoiceInterviewAndCalibrationTest.php` (5/6, 48 assertions; единственный сбой на хосте — PHP 8.6.0 `E_DEPRECATED` в `ArraySessionHandler::validateId()`, в контейнере `coach_api` dev-зависимости не ставятся из-за `--no-dev`).
 - **Agent:**
-  - `python3 -m unittest discover -s agent -p "test_*.py"` — `Ran 128 tests in 1.408s — OK (skipped=16)` (включая все 21 контрактный тест из `test_prompts.py`).
+  - `cd agent && python3 -m unittest discover -s . -p "test_*.py"` — `Ran 139 tests — OK (skipped=16)` (без `livekit-agents` на хосте).
+  - Все 26 `test_*` функций в `agent/test_prompts.py` — passed.
 - **Frontend:**
-  - `cd frontend && HOME=/tmp NUXT_TELEMETRY_DISABLED=1 npm run codegen` — `frontend/app/types/graphql.ts` синхронизирован со схемой.
-  - `cd frontend && HOME=/tmp NUXT_TELEMETRY_DISABLED=1 npm run typecheck` — `Type check passed`.
-  - `cd frontend && HOME=/tmp NUXT_TELEMETRY_DISABLED=1 npm run build` — `Client built`, `Server built`, `✔ Nuxt Nitro server built`, `✨ Build complete!`.
-- **Infra / Docker / Scripts:**
-  - `bash -n scripts/smoke-test.sh infra/livekit/user-data.sh` — passed (exit 0).
-  - `docker compose -f docker-compose.yml --profile full config -q` и override с `docker-compose.prod.yml` — passed (exit 0).
-  - Парсинг YAML (`docker-compose.yml`, `docker-compose.prod.yml`, `.github/workflows/cd.yml`, `infra/livekit/*.tpl`) и статическая проверка ссылок/плейсхолдеров `infra/terraform/*.tf` — passed.
+  - `cd frontend && npm run codegen`, `npm run typecheck` и `npm run build` — passed.
+- **Docker:**
+  - `docker compose --profile full build api web voice-agent` и `up -d` — все 10 контейнеров `healthy`, `migrate:status` подтверждает 26/26 `Ran`, `lighthouse:clear-cache` выполнен.
 
 ## Дальше
 
-1. Просмотреть `git status` / `git diff` и закоммитить изменения Пакетов 1–4.
-2. Живой браузерный прогон `/lesson/{cardId}` против локального стека (`docker compose --profile full`) и E2E smoke (`npm run e2e:smoke`).
+1. Проверить живой пользовательский сценарий `/level` (интервью с LiveKit-агентом и быстрый старт) и авто-калибровку на `/` против локального `docker compose --profile full`.
+2. Дождаться прогона CI (`ci.yml`) на PHP 8.4/8.5 + `phpredis` для подтверждения полного `php artisan test --compact`.
 
 ## Открытые вопросы
 
-- Не проверялись вживую внешний Stripe checkout, Resend и раскатка Terraform на реальном AWS-аккаунте (`terraform` CLI на хосте не установлен).
+- Не проверялись вживую внешний Stripe checkout, Resend и раскатка Terraform на реальном AWS-аккаунте.
 
 ## Блокировано
 
@@ -45,6 +48,6 @@ Updated: 2026-11-20 · session: review-packages-1-4 — полный цикл п
 
 ## Прошлая сессия
 
-- 2026-11-18 — голос восстановлен: удалённый голос Cartesia заменён на Deepgram Aura, free-план 30 минут в месяц, телеметрия TTS.
+- 2026-11-20 — `review-packages-1-4`: закрыты 4 пакета правки по код-ревью (биллинг/paywall, стабильность и безопасность бэкенда, агент и фронтенд WebRTC/Закон #4, Docker/Terraform/CI).
+- 2026-11-18 — голос восстановлен: Deepgram Aura вместо Cartesia, free-план 30 минут/мес, телеметрия TTS.
 - 2026-11-17 — подтверждение email, сброс пароля, Resend.
-- 2026-11-16 — `/settings` разделён на хаб и четыре экрана; профиль и пароль.

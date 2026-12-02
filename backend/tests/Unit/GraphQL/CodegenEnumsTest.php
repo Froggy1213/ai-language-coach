@@ -6,7 +6,9 @@ use App\Enums\AssessmentStatus;
 use App\Enums\BillingInterval;
 use App\Enums\CefrLevel;
 use App\Enums\LessonCardStatus;
+use App\Enums\LevelSource;
 use App\Enums\RoadmapStatus;
+use App\Enums\VoiceSessionKind;
 use App\Enums\VoiceSessionStatus;
 use BackedEnum;
 use GraphQL\Language\AST\EnumTypeDefinitionNode;
@@ -27,6 +29,8 @@ class CodegenEnumsTest extends TestCase
         'LessonCardStatus' => LessonCardStatus::class,
         'AssessmentStatus' => AssessmentStatus::class,
         'VoiceSessionStatus' => VoiceSessionStatus::class,
+        'VoiceSessionKind' => VoiceSessionKind::class,
+        'LevelSource' => LevelSource::class,
         'BillingInterval' => BillingInterval::class,
     ];
 

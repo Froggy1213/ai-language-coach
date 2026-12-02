@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import { useMutation } from '@urql/vue'
 import { level as copy } from '~/constants/strings'
+import {
+  FINISH_VOICE_SESSION_MUTATION,
+  SELECT_INITIAL_LEVEL_MUTATION,
+} from '~/graphql/documents'
 import { formatClock } from '~/utils/format'
 import { graphQLErrorMessageFor } from '~/utils/graphql-error'
-import type { Assessment } from '~/types/graphql'
+import type { Assessment, CefrLevel, LevelSource } from '~/types/graphql'
 import type { LatestAssessment } from '~/types/view-models'
 
 /**
- * レベル判定 — the CEFR placement recording.
+ * レベル判定 — the CEFR placement flow.
  *
- * A **Configure** surface: a short guided sequence, one step visible at a time,
- * with the recording step given the whole screen because that is where the
- * learner's attention has to be. Consent is a real gate rather than a checkbox
- * buried under the button.
+ * Primary path: a 2-minute adaptive voice interview with Kirie over LiveKit.
+ * Secondary path: 1-click fast-start (self-selected CEFR A1–C1 or skip to A1),
+ * which is later refined automatically by continuous calibration.
+ * Fallback path: 1-minute monologue recording when the voice fleet is busy or
+ * unreachable.
  */
 const { user, refresh } = useAuth()
 const { submit, onReady } = useAssessment()
@@ -21,9 +27,17 @@ const {
   error: consentError,
 } = useVoiceConsent()
 
-type Stage = 'consent' | 'ready' | 'recording' | 'uploading' | 'waiting' | 'done'
+type Stage =
+  | 'consent'
+  | 'ready'
+  | 'interview'
+  | 'monologue'
+  | 'recording'
+  | 'uploading'
+  | 'waiting'
+  | 'done'
 
-const stage = ref<Stage>('consent')
+const stage = ref<Stage>(user.value?.voiceConsentAt ? 'ready' : 'consent')
 const consented = ref(false)
 const error = ref<string | null>(null)
 const waitingFailed = ref(false)
@@ -32,8 +46,31 @@ const assessedLevel = ref<string | null>(null)
 const starting = ref(false)
 const stopping = ref(false)
 
+const fastStartMutation = useMutation(SELECT_INITIAL_LEVEL_MUTATION)
+const fastStarting = ref(false)
+const fastStartError = ref<string | null>(null)
+
+const audioElement = ref<HTMLAudioElement | null>(null)
+const limitOpen = ref(false)
+const finishPending = ref(false)
+const finishVoiceMutation = useMutation(FINISH_VOICE_SESSION_MUTATION)
+
+const {
+  status: voiceStatus,
+  error: voiceError,
+  limit,
+  sessionId,
+  agentPresent,
+  elapsedSeconds,
+  orbState,
+  energy,
+  start: startConversation,
+  leave: leaveConversation,
+  reset: resetConversation,
+} = useConversation({ audioElement })
+
 /**
- * The clarity block for the recording that was just analysed.
+ * The clarity block for the assessment that was just analysed.
  *
  * Taken from the subscription payload rather than from `refresh()`: the push
  * arrives with the result already in hand, and `me` is fetched for the new level
@@ -44,6 +81,7 @@ const pronunciation = ref<LatestAssessment['pronunciation']>(null)
 const storedPronunciation = computed(() => user.value?.latestAssessment?.pronunciation ?? null)
 const hasSubmittedNew = ref(false)
 const pendingAssessmentId = ref<string | null>(null)
+const previousAssessmentId = ref<string | null>(null)
 const displayedPronunciation = computed(() =>
   hasSubmittedNew.value ? pronunciation.value : (pronunciation.value ?? storedPronunciation.value),
 )
@@ -56,10 +94,37 @@ let stopListening: (() => void) | null = null
 
 const elapsedLabel = computed(() => formatClock(elapsed.value))
 
+watch(
+  () => user.value?.voiceConsentAt,
+  (consentAt) => {
+    if (consentAt && stage.value === 'consent') {
+      stage.value = 'ready'
+    }
+  },
+)
+
+watch(limit, (value) => {
+  if (value) {
+    limitOpen.value = true
+  }
+})
+
+watch(voiceStatus, (next) => {
+  if (aborted) {
+    return
+  }
+
+  // When the agent finishes the 2-minute interview and closes the room (or the
+  // learner taps Finish), move to waiting unless assessmentReady already landed.
+  if (stage.value === 'interview' && next === 'ended') {
+    stage.value = 'waiting'
+  }
+})
+
 /**
  * The checkbox is the learner's decision; recording it server-side is what
  * makes `voice_consent_at` evidence of that decision rather than of the first
- * upload. `submitAssessment` refuses without it.
+ * upload. `requestVoiceToken` and `submitAssessment` refuse without it.
  */
 async function acceptConsent(): Promise<void> {
   if (await giveConsent()) {
@@ -67,8 +132,152 @@ async function acceptConsent(): Promise<void> {
   }
 }
 
+async function subscribeForAssessment(priorAssessmentId: string | null): Promise<boolean> {
+  const currentUser = user.value
+  if (!currentUser) {
+    error.value = copy.sessionExpired
+    return false
+  }
+
+  previousAssessmentId.value = priorAssessmentId
+  stopListening?.()
+  stopListening = null
+
+  stopListening = await onReady(
+    currentUser.id,
+    (assessment: Assessment) => {
+      if (aborted) {
+        return
+      }
+
+      if (pendingAssessmentId.value && assessment.id !== pendingAssessmentId.value) {
+        return
+      }
+
+      if (!pendingAssessmentId.value && previousAssessmentId.value && assessment.id === previousAssessmentId.value) {
+        return
+      }
+
+      if (stage.value === 'interview') {
+        void leaveConversation()
+      }
+
+      applyAssessmentResult(assessment)
+    },
+    {
+      onReconnect: () => checkNow(),
+    },
+  )
+
+  return !aborted
+}
+
+async function startInterview(): Promise<void> {
+  if (!user.value?.voiceConsentAt) {
+    stage.value = 'consent'
+    return
+  }
+
+  error.value = null
+  waitingFailed.value = false
+  hasSubmittedNew.value = true
+  pendingAssessmentId.value = null
+  pronunciation.value = null
+
+  const previousAssessmentId = user.value.latestAssessment?.id ?? null
+
+  try {
+    const subscribed = await subscribeForAssessment(previousAssessmentId)
+    if (!subscribed || aborted) {
+      return
+    }
+  } catch (failure) {
+    error.value = graphQLErrorMessageFor(failure, { fallback: copy.sendFailed })
+    return
+  }
+
+  stage.value = 'interview'
+  await startConversation({ assessment: true })
+}
+
+async function finishInterview(): Promise<void> {
+  if (finishPending.value) {
+    return
+  }
+
+  finishPending.value = true
+  const finishingSessionId = sessionId.value
+
+  try {
+    if (finishingSessionId) {
+      try {
+        await finishVoiceMutation.executeMutation({ id: finishingSessionId })
+      } catch {
+        // Best effort: the LiveKit webhook / agent completion endpoint is the backstop.
+      }
+    }
+
+    await leaveConversation()
+
+    if (!aborted && stage.value === 'interview') {
+      stage.value = 'waiting'
+    }
+  } finally {
+    finishPending.value = false
+  }
+}
+
+async function switchToMonologue(): Promise<void> {
+  error.value = null
+  stopListening?.()
+  stopListening = null
+  await resetConversation()
+  stage.value = 'monologue'
+}
+
+async function backToReady(): Promise<void> {
+  error.value = null
+  fastStartError.value = null
+  stopListening?.()
+  stopListening = null
+  await resetConversation()
+  stage.value = 'ready'
+}
+
+async function fastStart(levelCode: CefrLevel, source: LevelSource): Promise<void> {
+  if (fastStarting.value) {
+    return
+  }
+
+  fastStarting.value = true
+  fastStartError.value = null
+
+  try {
+    const result = await fastStartMutation.executeMutation({
+      level: levelCode,
+      source,
+    })
+
+    if (result.error) {
+      fastStartError.value = graphQLErrorMessageFor(result.error, {
+        fallback: copy.fastStartError,
+      })
+      return
+    }
+
+    await refresh()
+    await navigateTo('/roadmap')
+  } catch (failure) {
+    fastStartError.value = graphQLErrorMessageFor(failure, {
+      fallback: copy.fastStartError,
+    })
+  } finally {
+    fastStarting.value = false
+  }
+}
+
 function startRecording(): void {
-  if (starting.value || stage.value !== 'ready') {
+  if (starting.value || stage.value !== 'monologue') {
     return
   }
 
@@ -80,7 +289,7 @@ function onRecorderStop(): void {
 }
 
 async function beginRecording(): Promise<void> {
-  if (starting.value || stage.value !== 'ready') {
+  if (starting.value || stage.value !== 'monologue') {
     return
   }
 
@@ -163,7 +372,7 @@ async function finishRecording(): Promise<void> {
 
   if (recording.size === 0) {
     error.value = copy.emptyRecording
-    stage.value = 'ready'
+    stage.value = 'monologue'
 
     return
   }
@@ -212,29 +421,8 @@ async function upload(recording: Blob, contentType: string): Promise<void> {
 
     // Subscribe first: the analysis can finish before the mutation's response is
     // even rendered.
-    stopListening = await onReady(
-      currentUser.id,
-      (assessment: Assessment) => {
-        if (aborted) {
-          return
-        }
-
-        if (pendingAssessmentId.value && assessment.id !== pendingAssessmentId.value) {
-          return
-        }
-
-        if (!pendingAssessmentId.value && previousAssessmentId && assessment.id === previousAssessmentId) {
-          return
-        }
-
-        applyAssessmentResult(assessment)
-      },
-      {
-        onReconnect: () => checkNow(),
-      },
-    )
-
-    if (aborted) {
+    const subscribed = await subscribeForAssessment(previousAssessmentId)
+    if (!subscribed || aborted) {
       stopListening?.()
       stopListening = null
       return
@@ -269,7 +457,7 @@ async function upload(recording: Blob, contentType: string): Promise<void> {
       },
       fallback: copy.sendFailed,
     })
-    stage.value = 'ready'
+    stage.value = 'monologue'
   }
 }
 
@@ -286,6 +474,10 @@ async function checkNow(): Promise<boolean> {
     return false
   }
 
+  if (!pendingAssessmentId.value && previousAssessmentId.value && latest.id === previousAssessmentId.value) {
+    return false
+  }
+
   if (latest.status === 'failed') {
     waitingFailed.value = true
     stopListening?.()
@@ -294,6 +486,9 @@ async function checkNow(): Promise<boolean> {
   }
 
   if (latest.status === 'done' && (latest.cefrLevel || user.value?.currentLevel)) {
+    if (stage.value === 'interview') {
+      void leaveConversation()
+    }
     pronunciation.value = latest.pronunciation ?? null
     assessedLevel.value = latest.cefrLevel ?? user.value?.currentLevel ?? null
     stage.value = 'done'
@@ -310,6 +505,7 @@ onBeforeUnmount(() => {
   stopTimer()
   stopListening?.()
   stopListening = null
+  void leaveConversation()
 
   if (recorder) {
     recorder.removeEventListener('stop', onRecorderStop)
@@ -340,7 +536,16 @@ const activeStep = computed(() => {
     return 0
   }
 
-  return stage.value === 'ready' || stage.value === 'recording' ? 1 : 2
+  if (
+    stage.value === 'ready'
+    || stage.value === 'interview'
+    || stage.value === 'monologue'
+    || stage.value === 'recording'
+  ) {
+    return 1
+  }
+
+  return 2
 })
 </script>
 
@@ -412,16 +617,134 @@ const activeStep = computed(() => {
       </UiButton>
     </div>
 
-    <!-- 2a. Ready to record. -->
-    <div v-else-if="stage === 'ready'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
-      <h2 class="text-[1rem] font-medium">{{ copy.readyTitle }}</h2>
-      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.readyBody }}</p>
-      <UiButton variant="primary" size="lg" :loading="starting" @click="startRecording">
-        {{ copy.start }}
-      </UiButton>
+    <!-- 2. Ready: primary 2-min adaptive interview + secondary fast-start. -->
+    <div v-else-if="stage === 'ready'" class="space-y-6">
+      <article class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+        <div class="space-y-2">
+          <h2 class="text-[1.0625rem] font-medium">{{ copy.interviewTitle }}</h2>
+          <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.interviewBody }}</p>
+          <p class="text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <UiButton
+            variant="primary"
+            size="lg"
+            data-testid="start-interview-button"
+            @click="startInterview"
+          >
+            {{ copy.interviewStart }}
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="lg"
+            data-testid="switch-monologue-button"
+            @click="switchToMonologue"
+          >
+            {{ copy.interviewUseMonologue }}
+          </UiButton>
+        </div>
+      </article>
+
+      <article class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+        <div class="space-y-1.5">
+          <h2 class="text-[1rem] font-medium">{{ copy.fastStartTitle }}</h2>
+          <p class="text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.fastStartBody }}</p>
+        </div>
+
+        <UiNotice v-if="fastStartError" :message="fastStartError" />
+
+        <div class="grid gap-2 sm:grid-cols-2">
+          <button
+            v-for="opt in copy.cefrOptions"
+            :key="opt.code"
+            type="button"
+            :disabled="fastStarting"
+            :data-testid="`fast-start-${opt.code}`"
+            class="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-sunken)] px-4 py-3 text-left transition-colors hover:border-[var(--accent)] disabled:opacity-50"
+            @click="fastStart(opt.code, 'self_selected')"
+          >
+            <span class="tnum display text-[1.125rem] font-semibold text-[var(--accent)]">{{ opt.label }}</span>
+            <span class="text-[0.875rem] text-[var(--ink-muted)]">{{ opt.desc }}</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3 pt-1">
+          <UiButton
+            variant="quiet"
+            size="md"
+            :loading="fastStarting"
+            data-testid="fast-start-skip"
+            @click="fastStart('A1', 'skipped')"
+          >
+            {{ fastStarting ? copy.fastStartSubmitting : copy.fastStartSkip }}
+          </UiButton>
+        </div>
+      </article>
     </div>
 
-    <!-- 2b. Recording. The timer is the only thing on screen that moves. -->
+    <!-- 2a. Live 2-minute adaptive voice interview. -->
+    <div v-else-if="stage === 'interview'" class="space-y-6">
+      <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+        <p class="mb-4 text-center text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
+        <ConversationStage
+          :state="orbState"
+          :energy="energy"
+          :status="voiceStatus"
+          :elapsed-seconds="elapsedSeconds"
+          :agent-present="agentPresent"
+          :error="voiceError"
+          :finishing="finishPending"
+          :start-label="copy.interviewStart"
+          @start="startInterview"
+          @finish="finishInterview"
+        />
+      </div>
+
+      <!-- Fallback when the voice fleet is busy or unreachable. -->
+      <div
+        v-if="voiceStatus === 'error'"
+        class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6"
+      >
+        <div class="space-y-1">
+          <h2 class="text-[1rem] font-medium">{{ copy.interviewFallbackTitle }}</h2>
+          <p class="text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.interviewFallbackBody }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <UiButton variant="primary" size="md" @click="switchToMonologue">
+            {{ copy.interviewUseMonologue }}
+          </UiButton>
+          <UiButton variant="quiet" size="md" @click="backToReady">
+            {{ copy.fastStartTitle }}
+          </UiButton>
+        </div>
+      </div>
+
+      <VoiceLimitGate
+        v-if="limitOpen && limit"
+        :limit="limit"
+        @close="limitOpen = false"
+      />
+
+      <audio ref="audioElement" class="sr-only" autoplay playsinline />
+    </div>
+
+    <!-- 2b. Fallback: Ready to record monologue. -->
+    <div v-else-if="stage === 'monologue'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <h2 class="text-[1rem] font-medium">{{ copy.readyTitle }}</h2>
+      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.readyBody }}</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <UiButton variant="primary" size="lg" :loading="starting" @click="startRecording">
+          {{ copy.start }}
+        </UiButton>
+        <UiButton variant="ghost" size="lg" @click="backToReady">
+          {{ copy.interviewBackToChat }}
+        </UiButton>
+      </div>
+    </div>
+
+    <!-- 2c. Recording monologue. The timer is the only thing on screen that moves. -->
     <div v-else-if="stage === 'recording'" class="space-y-5 rounded-3xl border border-[var(--accent-dim)] bg-[var(--surface)] p-6">
       <div class="flex items-center gap-3">
         <span class="size-2 animate-pulse rounded-full bg-[var(--color-clay-400)]" />
@@ -455,7 +778,7 @@ const activeStep = computed(() => {
         <UiButton
           v-if="waitingFailed"
           variant="ghost"
-          @click="stage = 'ready'; waitingFailed = false"
+          @click="backToReady(); waitingFailed = false"
         >
           {{ copy.recordAgain }}
         </UiButton>
@@ -475,7 +798,7 @@ const activeStep = computed(() => {
       <UiButtonLink to="/roadmap" variant="primary" size="lg">{{ copy.openRoadmap }}</UiButtonLink>
     </div>
 
-    <!-- The clarity evidence for this recording. Rendered when stage is done. -->
-    <PronunciationPanel v-if="stage === 'done'" :feedback="displayedPronunciation" />
+    <!-- The clarity evidence for this assessment, when available. -->
+    <PronunciationPanel v-if="stage === 'done' && displayedPronunciation" :feedback="displayedPronunciation" />
   </section>
 </template>

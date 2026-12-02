@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'status', 'cefr_level', 'audio_url', 'raw_data'])]
+#[Fillable(['user_id', 'voice_session_id', 'source', 'status', 'cefr_level', 'audio_url', 'raw_data'])]
 class Assessment extends Model
 {
     /** @use HasFactory<AssessmentFactory> */
@@ -41,5 +41,13 @@ class Assessment extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<VoiceSession, $this>
+     */
+    public function voiceSession(): BelongsTo
+    {
+        return $this->belongsTo(VoiceSession::class, 'voice_session_id');
     }
 }

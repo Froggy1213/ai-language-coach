@@ -15,8 +15,26 @@ type User {
     "Language the user is learning."
     targetLanguage: String! @rename(attribute: "target_language")
 
-    "Current CEFR band, set by the onboarding assessment."
+    "Current CEFR band, set by the onboarding assessment or fast-start."
     currentLevel: CefrLevel! @rename(attribute: "current_level")
+
+    "How the current CEFR level was established (null until placed)."
+    levelSource: LevelSource @rename(attribute: "level_source")
+
+    "Previous CEFR level before the most recent automatic calibration, if calibrated."
+    previousLevel: CefrLevel @rename(attribute: "previous_level")
+
+    "When the learner's level was last automatically calibrated."
+    lastCalibratedAt: DateTime @rename(attribute: "last_calibrated_at")
+
+    "When the learner dismissed the automatic calibration notice."
+    calibrationDismissedAt: DateTime @rename(attribute: "calibration_dismissed_at")
+
+    "Number of qualifying completed voice sessions since placement (used for continuous calibration)."
+    calibrationSessionsCount: Int! @field(resolver: "App\\GraphQL\\Resolvers\\CalibrationSessionsCount")
+
+    "Number of qualifying sessions required before automatic calibration runs."
+    calibrationTargetCount: Int! @field(resolver: "App\\GraphQL\\Resolvers\\CalibrationTargetCount")
 
     "When the learner gave consent to voice audio recording and processing, if recorded."
     voiceConsentAt: DateTime @rename(attribute: "voice_consent_at")

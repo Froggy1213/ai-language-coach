@@ -95,25 +95,31 @@ final class StartVoiceSession
     /**
      * 1. The arguments name exactly one subject.
      *
-     * `lessonCardId` and `scenarioCode` are mutually exclusive: both or neither
-     * is a client bug, reported as a typed error rather than silently picking
-     * one. Blank strings count as absent — the frontend passes `null` for the
-     * mode it is not in, but a URL query or a form can easily hand over `''`,
-     * and treating that as a scenario named "" would produce a confusing
-     * SCENARIO_NOT_FOUND instead of the XOR error.
+     * `lessonCardId`, `scenarioCode`, and `assessment: true` are mutually
+     * exclusive: none or more than one is a client bug, reported as a typed
+     * error rather than silently picking one.
      *
-     * @param  array{lessonCardId?: string|null, scenarioCode?: string|null}  $args
+     * @param  array{lessonCardId?: string|null, scenarioCode?: string|null, assessment?: bool|null}  $args
      */
     private function subject(User $user, array $args): PracticeSubject
     {
         $lessonCardId = $this->suppliedIdentifier($args['lessonCardId'] ?? null);
         $scenarioCode = $this->suppliedIdentifier($args['scenarioCode'] ?? null);
+        $isAssessment = ($args['assessment'] ?? false) === true;
 
-        if (($lessonCardId === null) === ($scenarioCode === null)) {
+        $suppliedCount = (int) ($lessonCardId !== null)
+            + (int) ($scenarioCode !== null)
+            + (int) $isAssessment;
+
+        if ($suppliedCount !== 1) {
             throw new Error(
-                'Provide exactly one of lessonCardId or scenarioCode.',
+                'Provide exactly one of lessonCardId, scenarioCode, or assessment.',
                 extensions: ['code' => 'PRACTICE_SUBJECT_INVALID'],
             );
+        }
+
+        if ($isAssessment) {
+            return PracticeSubject::assessment();
         }
 
         if ($lessonCardId !== null) {
@@ -141,6 +147,12 @@ final class StartVoiceSession
             throw new Error(
                 $exception->getMessage(),
                 extensions: ['code' => 'VOICE_DAILY_LIMIT_REACHED'],
+                previous: $exception,
+            );
+        } catch (VoiceAssessmentLimitReached $exception) {
+            throw new Error(
+                $exception->getMessage(),
+                extensions: ['code' => 'VOICE_ASSESSMENT_LIMIT_REACHED'],
                 previous: $exception,
             );
         } catch (VoiceMinutesExhausted $exception) {

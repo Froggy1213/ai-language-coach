@@ -20,6 +20,7 @@ const props = withDefaults(
     agentPresent: boolean
     error: string | null
     finishing?: boolean
+    startLabel?: string
   }>(),
   {
     finishing: false,
@@ -56,7 +57,7 @@ const controlLabel = computed(() => {
     return lesson.connecting
   }
 
-  return sessionLive.value ? lesson.finish : lesson.start
+  return sessionLive.value ? lesson.finish : (props.startLabel ?? lesson.start)
 })
 
 const elapsedLabel = computed(() => formatClock(props.elapsedSeconds))

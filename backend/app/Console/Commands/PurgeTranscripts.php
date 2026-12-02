@@ -30,7 +30,7 @@ final class PurgeTranscripts extends Command
         $assessmentQuery = DB::table('assessments')
             ->whereNotNull('raw_data')
             ->where('created_at', '<', $cutoff)
-            ->whereRaw("JSON_CONTAINS_PATH(raw_data, 'one', '$.transcript')");
+            ->whereRaw("JSON_CONTAINS_PATH(raw_data, 'one', '$.transcript', '$.dialogue')");
 
         $voiceCount = (clone $voiceQuery)->count();
         $assessmentCount = (clone $assessmentQuery)->count();
@@ -45,7 +45,7 @@ final class PurgeTranscripts extends Command
         // mistakes / review_items. They are the learning record the learner paid for.
         $voicePurged = $voiceQuery->update(['transcript' => null]);
         $assessmentPurged = $assessmentQuery->update([
-            'raw_data' => DB::raw("JSON_REMOVE(raw_data, '$.transcript')"),
+            'raw_data' => DB::raw("JSON_REMOVE(raw_data, '$.transcript', '$.dialogue')"),
         ]);
 
         $this->info("Purged transcripts from {$voicePurged} voice session(s) and {$assessmentPurged} assessment(s) older than {$retentionDays} days.");

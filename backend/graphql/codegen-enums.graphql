@@ -38,6 +38,20 @@ enum VoiceSessionStatus {
   abandoned
 }
 
+enum VoiceSessionKind {
+  lesson
+  scenario
+  assessment
+}
+
+enum LevelSource {
+  voice_interview
+  monologue
+  self_selected
+  skipped
+  calibrated
+}
+
 enum BillingInterval {
   month
   year

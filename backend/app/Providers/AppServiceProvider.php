@@ -12,7 +12,9 @@ use App\Enums\AssessmentStatus;
 use App\Enums\BillingInterval;
 use App\Enums\CefrLevel;
 use App\Enums\LessonCardStatus;
+use App\Enums\LevelSource;
 use App\Enums\RoadmapStatus;
+use App\Enums\VoiceSessionKind;
 use App\Enums\VoiceSessionStatus;
 use App\GraphQL\Types\NativeEnumType;
 use App\GraphQL\Validation\ValidationRulesProvider;
@@ -138,6 +140,8 @@ class AppServiceProvider extends ServiceProvider
         $typeRegistry->register(new NativeEnumType(LessonCardStatus::class));
         $typeRegistry->register(new NativeEnumType(AssessmentStatus::class));
         $typeRegistry->register(new NativeEnumType(VoiceSessionStatus::class));
+        $typeRegistry->register(new NativeEnumType(VoiceSessionKind::class));
+        $typeRegistry->register(new NativeEnumType(LevelSource::class));
         $typeRegistry->register(new NativeEnumType(BillingInterval::class));
 
         $this->registerRateLimiters();

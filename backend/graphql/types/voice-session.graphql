@@ -6,6 +6,9 @@ type VoiceSession {
     "Lifecycle of the session."
     status: VoiceSessionStatus!
 
+    "What this session practises: a lesson card, a role-play scenario, or a placement assessment."
+    kind: VoiceSessionKind!
+
     "Whether mistake analysis has finished for this session."
     analyzed: Boolean! @rename(attribute: "analyzed")
 

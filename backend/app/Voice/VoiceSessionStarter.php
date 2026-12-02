@@ -6,6 +6,7 @@ use App\Billing\VoiceAllowanceResolver;
 use App\Billing\VoiceMinutesExhausted;
 use App\Billing\VoiceSubscriptionInactive;
 use App\Enums\VoiceSessionFailReason;
+use App\Enums\VoiceSessionKind;
 use App\Enums\VoiceSessionStatus;
 use App\Models\LessonCard;
 use App\Models\User;
@@ -77,6 +78,10 @@ final class VoiceSessionStarter
 
             $this->quota->ensureWithinDailyLimit($user);
 
+            if ($subject->isAssessment()) {
+                $this->quota->ensureWithinDailyAssessmentLimit($user);
+            }
+
             // The daily cap is anti-abuse; this is what the learner paid for.
             // Checked under the same lock, so two concurrent starts cannot both
             // spend the last remaining minute.
@@ -89,6 +94,7 @@ final class VoiceSessionStarter
             $session = $user->voiceSessions()->create([
                 'lesson_card_id' => $subject->lessonCard?->getKey(),
                 'scenario_code' => $subject->scenario?->code,
+                'kind' => $subject->kind(),
                 'status' => VoiceSessionStatus::Pending,
                 'room_name' => 'pending-'.Str::ulid(),
             ]);
@@ -181,6 +187,13 @@ final class VoiceSessionStarter
     private function sessionsFor(User $user, PracticeSubject $subject): HasMany
     {
         $sessions = $user->voiceSessions();
+
+        if ($subject->isAssessment()) {
+            return $sessions
+                ->where('kind', VoiceSessionKind::Assessment)
+                ->whereNull('lesson_card_id')
+                ->whereNull('scenario_code');
+        }
 
         $card = $subject->lessonCard;
         if ($card instanceof LessonCard) {

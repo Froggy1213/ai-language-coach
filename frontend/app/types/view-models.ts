@@ -1,4 +1,4 @@
-import type { Assessment, CefrLevel, PronunciationFeedback, VoiceSession } from '~/types/graphql'
+import type { Assessment, CefrLevel, LevelSource, PronunciationFeedback, VoiceSession } from '~/types/graphql'
 
 /**
  * Hand-written UI projection of the authenticated user in the SPA session state (`useAuth`).
@@ -15,6 +15,12 @@ export interface CurrentUser {
   emailVerifiedAt?: string | null
   targetLanguage: string
   currentLevel: CefrLevel
+  levelSource?: LevelSource | null
+  previousLevel?: CefrLevel | null
+  lastCalibratedAt?: string | null
+  calibrationDismissedAt?: string | null
+  calibrationSessionsCount?: number
+  calibrationTargetCount?: number
   voiceConsentAt?: string | null
   latestAssessment?: LatestAssessment | null
 }
