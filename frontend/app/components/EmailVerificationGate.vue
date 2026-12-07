@@ -5,8 +5,8 @@ import { graphQLErrorMessageFor } from '~/utils/graphql-error'
 
 const RESEND_COOLDOWN_SECONDS = 60
 
-const props = withDefaults(defineProps<{
-  context?: 'voice' | 'billing'
+withDefaults(defineProps<{
+  context?: 'voice'
   compact?: boolean
 }>(), {
   context: 'voice',
@@ -23,7 +23,7 @@ const error = ref<string | null>(null)
 const cooldownSeconds = ref(0)
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
 
-const contextCopy = computed(() => (props.context === 'billing' ? copy.billing : copy.voice))
+const contextCopy = computed(() => copy.voice)
 
 function clearCooldownTimer(): void {
   if (cooldownTimer !== null) {

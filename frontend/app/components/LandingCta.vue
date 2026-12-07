@@ -37,17 +37,11 @@ import { landing, legal } from '~/constants/strings'
     <footer class="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--line)] pt-6 text-[0.8125rem] text-[var(--ink-faint)]">
       <span class="display text-[0.9375rem] text-[var(--ink-muted)]">Kirie</span>
       <nav class="flex flex-wrap items-center gap-5">
-        <NuxtLink to="/pricing" class="transition-colors hover:text-[var(--ink)]">
-          {{ legal.links.pricing }}
-        </NuxtLink>
         <NuxtLink to="/privacy" class="transition-colors hover:text-[var(--ink)]">
           {{ legal.links.privacy }}
         </NuxtLink>
         <NuxtLink to="/terms" class="transition-colors hover:text-[var(--ink)]">
           {{ legal.links.terms }}
-        </NuxtLink>
-        <NuxtLink to="/tokushoho" class="transition-colors hover:text-[var(--ink)]">
-          {{ legal.links.tokushoho }}
         </NuxtLink>
       </nav>
     </footer>

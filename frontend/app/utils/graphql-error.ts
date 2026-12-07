@@ -120,25 +120,6 @@ export function graphQLErrorIsValidation(error: GraphQLErrorLike | unknown): boo
 }
 
 
-/**
- * Returns the first GraphQL error's `extensions` object, if present.
- *
- * Billing failures carry numbers in extensions (`usedSeconds`,
- * `includedSeconds`, `resetsAt`) because the paywall renders them; parsing
- * those out of the message would be guesswork.
- */
-export function graphQLErrorExtensions(error: GraphQLErrorLike | unknown): Record<string, unknown> | null {
-  if (!isObject(error)) {
-    return null
-  }
-
-  const graphQLErrors = Array.isArray(error.graphQLErrors) ? error.graphQLErrors : []
-  const first = graphQLErrors[0]
-  const extensions = isObject(first) && isObject(first.extensions) ? first.extensions : undefined
-
-  return extensions ?? null
-}
-
 /** The one message that must never depend on an index lookup, so it stays total. */
 export const AUTH_EXPIRED_MESSAGE = errorsCopy.authExpired
 
@@ -155,7 +136,6 @@ export const DEFAULT_GRAPHQL_ERROR_MESSAGES: Record<string, string> = {
   VOICE_CONSENT_REQUIRED: errorsCopy.voiceConsentRequired,
   SCENARIO_DRAFT_FAILED: errorsCopy.scenarioDraftFailed,
   SCENARIO_NOT_FOUND: errorsCopy.scenarioNotFound,
-  BILLING_CANCEL_FAILED: errorsCopy.billingCancelFailed,
   MAIL_DELIVERY_FAILED: errorsCopy.mailDeliveryFailed,
 }
 

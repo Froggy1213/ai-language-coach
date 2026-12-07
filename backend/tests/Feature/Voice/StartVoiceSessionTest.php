@@ -133,29 +133,6 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame(900, $metadata['max_duration_sec']);
     }
 
-    public function test_max_duration_sec_is_capped_to_remaining_voice_allowance(): void
-    {
-        config([
-            'billing.free_seconds' => 1800,
-            'voice.max_session_seconds' => 900,
-        ]);
-
-        $user = User::factory()->create(['target_language' => 'en']);
-        $card = $this->readyCardFor($user);
-        VoiceSession::factory()->for($user)->for($card, 'lessonCard')->create([
-            'status' => VoiceSessionStatus::Completed,
-            'duration_sec' => 1680,
-        ]);
-
-        Sanctum::actingAs($user);
-        $this->fakeLiveKit(agentJoins: true);
-
-        $this->graphQL(self::REQUEST_TOKEN, ['lessonCardId' => $card->getKey()])
-            ->assertGraphQLErrorFree();
-
-        $this->assertSame(120, $this->dispatchMetadata()['max_duration_sec']);
-    }
-
     public function test_an_unknown_scenario_is_reported_as_scenario_not_found(): void
     {
         $user = User::factory()->create(['target_language' => 'en']);

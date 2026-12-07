@@ -37,9 +37,9 @@ screen at all; review wants the mistakes and nothing else. Splitting them is wha
 each one be quiet.
 
 設定 applies the rule one level down. It is a hub, not a workbench: the identity card
-says who the learner is, and four rows open the screens that own the controls —
-アカウント (name, email, password, level), プランと利用状況 (minutes and Stripe),
-表示 (theme), データとプライバシー (voice consent and deletion). The destructive flow
+says who the learner is, and three rows open the screens that own the controls —
+アカウント (name, email, password, level), 表示 (theme), データとプライバシー (voice
+consent and deletion). The destructive flow
 lives on the last one, behind its own password-and-`DELETE` gate, rather than at the
 bottom of an unrelated scroll.
 

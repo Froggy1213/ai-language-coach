@@ -51,8 +51,3 @@ enum LevelSource {
   skipped
   calibrated
 }
-
-enum BillingInterval {
-  month
-  year
-}

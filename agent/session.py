@@ -30,7 +30,7 @@ if __package__:  # imported as `agent.session`
         metrics,
         silero,
     )
-    from .observability import capture_exception, init_sentry, logger, set_session_tags
+    from .observability import logger
     from .prompts import (
         build_greeting,
         build_system_prompt,
@@ -59,7 +59,7 @@ else:  # run as a flat script: `python agent.py`, the container layout, the test
         metrics,
         silero,
     )
-    from observability import capture_exception, init_sentry, logger, set_session_tags
+    from observability import logger
     from prompts import (
         build_greeting,
         build_system_prompt,
@@ -120,7 +120,6 @@ def _load_vad(ctx) -> Any:
 
 
 def prewarm(proc: JobProcess):
-    init_sentry()
     proc.userdata["vad"] = silero.VAD.load()
 
 
@@ -692,27 +691,10 @@ async def entrypoint(ctx: JobContext):
     grammar_point = str(metadata.get("grammar_point") or default_topic)
     target_language = str(metadata.get("target_language") or "en")
 
-    # Tag every captured event with enough context to find the session without
-    # shipping its content (plan §1, §7).
-    set_session_tags(
-        session_id=session_id,
-        room_name=room_name,
-        grammar_point=grammar_point,
-        target_language=target_language,
-    )
-
-    session_tags = {
-        "voice_session_id": str(session_id) if session_id is not None else "unknown",
-        "room_name": str(room_name),
-        "grammar_point": str(grammar_point),
-        "target_language": str(target_language),
-    }
-
     async def _handle_session_error(
         exc: Exception, reason: str, message: str, *args: Any, exc_info: bool = False
     ) -> None:
         logger.error(message, *args, exc_info=exc_info)
-        capture_exception(exc, tags=session_tags)
         await report_session_failure(session_id, reason)
 
     connected = False

@@ -10,7 +10,7 @@ modules below; this file composes them, which is still what
 
 What each module owns:
 
-    observability.py   the process-wide logger and the Sentry integration
+    observability.py   the process-wide logger
     settings.py        how one setting is read from the environment
     livekit_compat.py  which SDK pieces are installed, and the API generation
     backend.py         how a failure and a finished turn reach Laravel
@@ -30,12 +30,6 @@ if __package__:  # imported as `agent.agent` (repo-root tooling, the benchmarks)
 else:  # run as a flat script: `python agent.py start` (the container layout)
     import observability
     import settings
-
-# Initialise Sentry as early as possible so startup errors reach Sentry: after
-# `settings` has loaded a local .env (that file may carry SENTRY_DSN) and before
-# the SDK shims below are imported, exactly as the single-module version did.
-# If SENTRY_DSN is unset, this is an immediate no-op.
-observability.init_sentry()
 
 if __package__:
     from . import (
@@ -71,11 +65,6 @@ else:
 # `entrypoint` actually calls.
 
 logger = observability.logger
-init_sentry = observability.init_sentry
-set_session_tags = observability.set_session_tags
-capture_exception = observability.capture_exception
-scrub_event = observability.scrub_event
-is_sentry_enabled = observability.is_sentry_enabled
 
 _env_num = settings._env_num
 _env_int = settings._env_int
@@ -184,7 +173,6 @@ build_worker_options = worker.build_worker_options
 
 def main() -> None:
     """Register the worker with LiveKit and run the pool the deployment configured."""
-    init_sentry()
     assert_production_config()
     agent_name = _env_str("VOICE_AGENT_NAME", "ai-language-coach")
     logger.info("Registering LiveKit worker with agent_name='%s'", agent_name)

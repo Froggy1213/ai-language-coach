@@ -52,14 +52,12 @@ const fastStarting = ref(false)
 const fastStartError = ref<string | null>(null)
 
 const audioElement = ref<HTMLAudioElement | null>(null)
-const limitOpen = ref(false)
 const finishPending = ref(false)
 const finishVoiceMutation = useMutation(FINISH_VOICE_SESSION_MUTATION)
 
 const {
   status: voiceStatus,
   error: voiceError,
-  limit,
   sessionId,
   agentPresent,
   elapsedSeconds,
@@ -103,12 +101,6 @@ watch(
     }
   },
 )
-
-watch(limit, (value) => {
-  if (value) {
-    limitOpen.value = true
-  }
-})
 
 watch(voiceStatus, (next) => {
   if (aborted) {
@@ -729,12 +721,6 @@ const activeStep = computed(() => {
           </UiButton>
         </div>
       </div>
-
-      <VoiceLimitGate
-        v-if="limitOpen && limit"
-        :limit="limit"
-        @close="limitOpen = false"
-      />
 
       <audio ref="audioElement" class="sr-only" autoplay playsinline />
     </div>

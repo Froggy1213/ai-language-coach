@@ -3,7 +3,6 @@
 namespace Tests\Unit\GraphQL;
 
 use App\Enums\AssessmentStatus;
-use App\Enums\BillingInterval;
 use App\Enums\CefrLevel;
 use App\Enums\LessonCardStatus;
 use App\Enums\LevelSource;
@@ -31,7 +30,6 @@ class CodegenEnumsTest extends TestCase
         'VoiceSessionStatus' => VoiceSessionStatus::class,
         'VoiceSessionKind' => VoiceSessionKind::class,
         'LevelSource' => LevelSource::class,
-        'BillingInterval' => BillingInterval::class,
     ];
 
     public function test_codegen_enums_sdl_matches_php_enums(): void

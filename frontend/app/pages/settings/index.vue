@@ -6,15 +6,14 @@ import {
   settings as copy,
 } from '~/constants/strings'
 import { graphQLErrorMessageFor } from '~/utils/graphql-error'
-import { planDisplayName } from '~/utils/plan-label'
 
 /**
  * 設定 — the hub.
  *
- * The old screen carried every control in one scroll: profile fields next to the
- * billing ledger, extraction forms next to the theme switch. This page is now a
- * map, not a workbench: it answers "what can I change" with one row per concern
- * and sends the learner to a screen that does that one job.
+ * The old screen carried every control in one scroll: profile fields next to
+ * theme switches and data controls. This page is now a map, not a workbench:
+ * it answers "what can I change" with one row per concern and sends the learner
+ * to a screen that does that one job.
  *
  * The identity card is not a navigation row among others — it is the learner, so
  * it stays at the top and its two actions live directly beneath it.
@@ -26,15 +25,6 @@ import { planDisplayName } from '~/utils/plan-label'
 const { user, logout } = useAuth()
 
 const { theme } = useTheme()
-const { overview, refresh: refreshBilling } = useBilling()
-
-onMounted(refreshBilling)
-
-const planLabel = computed(() => planDisplayName(overview.value?.planCode))
-
-const planValue = computed(() =>
-  overview.value ? copy.planSummary(planLabel.value, overview.value.remainingMinutes) : '',
-)
 
 const themeValue = computed(() => (theme.value === 'dark' ? common.themeDark : common.themeLight))
 
@@ -92,16 +82,6 @@ async function handleSignOut(): Promise<void> {
       </ul>
     </div>
 
-    <!-- Plan. Heavier than the other rows: the resolver sums the month's
-         sessions, so it fills in after the page rather than blocking it. -->
-    <section class="space-y-3">
-      <h2 class="label">{{ copy.sections.plan }}</h2>
-
-      <ul class="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
-        <SettingsRow to="/settings/billing" :label="copy.rows.plan" :value="planValue" />
-      </ul>
-    </section>
-
     <section class="space-y-3">
       <h2 class="label">{{ copy.sections.appearance }}</h2>
 
@@ -144,9 +124,6 @@ async function handleSignOut(): Promise<void> {
       </NuxtLink>
       <NuxtLink to="/terms" class="transition-colors hover:text-[var(--ink)]">
         {{ legal.links.terms }}
-      </NuxtLink>
-      <NuxtLink to="/tokushoho" class="transition-colors hover:text-[var(--ink)]">
-        {{ legal.links.tokushoho }}
       </NuxtLink>
     </footer>
   </section>

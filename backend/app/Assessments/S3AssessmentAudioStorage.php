@@ -158,8 +158,8 @@ final class S3AssessmentAudioStorage implements AssessmentAudioStorage
             ]);
         } catch (S3Exception $exception) {
             // Retention is best-effort here: the assessment is already stored,
-            // and a failed delete must not throw the analysis away. Sentry and
-            // the log still see it, and the bucket lifecycle policy is the net.
+            // and a failed delete must not throw the analysis away. The log
+            // still sees it, and the bucket lifecycle policy is the net.
             report($exception);
         }
     }

@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 const isProduction = process.env.NODE_ENV === 'production'
 
 // Pre-paint theme bootstrap script. Keep this constant in sync with the
-// SHA-256 hash below (also referenced in docker/Caddyfile).
+// SHA-256 hash below.
 const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var s=localStorage.getItem('kirie:theme');var light=s?s==='light':window.matchMedia('(prefers-color-scheme: light)').matches;if(light){document.documentElement.classList.add('theme-light');document.documentElement.style.colorScheme='light';}}catch(e){}})();`
 const THEME_BOOTSTRAP_SCRIPT_HASH = `'sha256-hSSVBcplQPZB8xckA2saTF22xW6V1jADuKo2MqvmV5M='`
 
@@ -117,16 +117,6 @@ export default defineNuxtConfig({
       // Overridden by NUXT_PUBLIC_LIVEKIT_URL.
       livekit: {
         url: 'ws://localhost:7880',
-      },
-      // Optional operator disclosure overrides for /tokushoho and /privacy
-      // (NUXT_PUBLIC_LEGAL_OPERATOR_NAME, _ADDRESS, _PHONE, _EMAIL).
-      // When unset, /tokushoho uses Stripe Japan's standard individual
-      // disclosure wording ("請求があったら遅滞なく開示します").
-      legal: {
-        operatorName: '',
-        address: '',
-        phone: '',
-        email: '',
       },
     },
   },

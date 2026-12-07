@@ -88,8 +88,6 @@ class VoiceSessionMistakeDispatchTest extends TestCase
         $this->assertTrue($applied);
         $this->assertSame(VoiceSessionStatus::Abandoned, $session->refresh()->status);
 
-        // Narrow deliberately: a terminal transition now also queues the cost
-        // metrics (PublishSessionMetrics), and this test is about the analysis.
         Queue::assertNotPushed(AnalyzeVoiceSessionMistakes::class);
     }
 

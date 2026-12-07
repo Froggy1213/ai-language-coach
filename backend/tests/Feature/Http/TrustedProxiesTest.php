@@ -46,7 +46,8 @@ class TrustedProxiesTest extends TestCase
     public function test_login_throttle_is_counted_per_client_ip_behind_the_proxy(): void
     {
         $user = User::factory()->create(['password' => 'secret-password']);
-        $login = fn (string $clientIp) => $this->call(
+        $otherUser = User::factory()->create(['password' => 'secret-password']);
+        $login = fn (string $clientIp, string $email) => $this->call(
             'POST',
             '/graphql',
             server: [
@@ -56,20 +57,20 @@ class TrustedProxiesTest extends TestCase
                 'HTTP_ACCEPT' => 'application/json',
                 'HTTP_ORIGIN' => 'http://localhost:3000',
             ],
-            content: json_encode(['query' => 'mutation { login(email: "'.$user->email.'", password: "wrong") { id } }']),
+            content: json_encode(['query' => 'mutation { login(email: "'.$email.'", password: "wrong") { id } }']),
         );
 
-        $limited = fn (string $clientIp): bool => str_contains(
-            (string) $login($clientIp)->json('errors.0.message'),
+        $limited = fn (string $clientIp, string $email): bool => str_contains(
+            (string) $login($clientIp, $email)->json('errors.0.message'),
             'Rate limit',
         );
 
         for ($attempt = 0; $attempt < 10; $attempt++) {
-            $this->assertFalse($limited('203.0.113.7'), "attempt {$attempt} must not be limited");
+            $this->assertFalse($limited('203.0.113.7', $user->email), "attempt {$attempt} must not be limited");
         }
-        $this->assertTrue($limited('203.0.113.7'), 'the 11th attempt from one client is limited');
+        $this->assertTrue($limited('203.0.113.7', $user->email), 'the 11th attempt from one client is limited');
 
         // A different client behind the same proxy has its own, untouched budget.
-        $this->assertFalse($limited('203.0.113.8'));
+        $this->assertFalse($limited('203.0.113.8', $otherUser->email));
     }
 }

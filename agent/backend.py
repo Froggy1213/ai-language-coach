@@ -21,9 +21,9 @@ except ImportError:
     aiohttp = None  # type: ignore
 
 if __package__:  # imported as `agent.backend`
-    from .observability import capture_exception, logger
+    from .observability import logger
 else:  # run as a flat script: `python agent.py`, the container layout, the tests
-    from observability import capture_exception, logger
+    from observability import logger
 
 
 TURN_REPORT_MAX_RETRIES = 2
@@ -250,13 +250,6 @@ async def report_session_failure(session_id: Optional[int], reason: str) -> None
                 await asyncio.sleep(0.5)
                 continue
             logger.error("Failed to notify backend about session %s failure: %s", session_id, exc)
-            capture_exception(
-                exc,
-                tags={
-                    "voice_session_id": str(session_id) if session_id is not None else "unknown",
-                    "failure_path": "backend_report",
-                },
-            )
 
 
 async def report_session_turn(session_id: Optional[int], payload: Dict[str, Any]) -> None:

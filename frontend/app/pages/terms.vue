@@ -36,12 +36,6 @@ const copy = legal.terms
         <NuxtLink to="/privacy" class="transition-colors hover:text-[var(--ink)]">
           {{ legal.links.privacy }}
         </NuxtLink>
-        <NuxtLink to="/tokushoho" class="transition-colors hover:text-[var(--ink)]">
-          {{ legal.links.tokushoho }}
-        </NuxtLink>
-        <NuxtLink to="/pricing" class="transition-colors hover:text-[var(--ink)]">
-          {{ legal.links.pricing }}
-        </NuxtLink>
       </div>
       <NuxtLink to="/" class="text-[var(--accent)] underline-offset-4 hover:underline">
         {{ legal.links.backHome }}

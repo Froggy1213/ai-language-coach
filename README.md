@@ -1,6 +1,6 @@
 # AI Language Coach — “Kirie”
 
-Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking learners: onboarding level assessment, a personalized grammar roadmap, two conversation modes with a real-time voice agent (a lesson focused on a grammar topic with in-line correction, and a role-play scenario with a post-conversation review), spaced repetition (SM-2) based on mistakes, and paid plans that meter voice minutes (30 free minutes per month, then a monthly allowance).
+Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking learners: onboarding level assessment, a personalized grammar roadmap, two conversation modes with a real-time voice agent (a lesson focused on a grammar topic with in-line correction, and a role-play scenario with a post-conversation review), and spaced repetition (SM-2) based on mistakes.
 
 - **Interface:** Japanese (`frontend/app/constants/strings.ts`); learning content — English (from the API).
 - **Brand:** **Kirie** (`APP_NAME=Kirie` in the backend and `app.name` in the frontend).
@@ -33,10 +33,6 @@ Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking lea
 | [`docs/design/README.md`](docs/design/README.md) | Design system and reference screen renders |
 | [`agent/README.md`](agent/README.md) | Python voice worker (`livekit-agents`) |
 | [`e2e/README.md`](e2e/README.md) | Playwright E2E smoke tests |
-| [`benchmarks/README.md`](benchmarks/README.md) | First-token latency benchmark for conversational LLMs |
-| [`load/README.md`](load/README.md) | Voice pool load testing and SIGTERM drain verification |
-| [`infra/README.md`](infra/README.md) | Terraform IaC (AWS ECS, RDS, ElastiCache, LiveKit EC2) |
-| [`docs/deployment.md`](docs/deployment.md) | Single-host production deployment runbook (`docker-compose.prod.yml`) |
 | [`PRIVACY.md`](PRIVACY.md) | Voice data consent, retention, and deletion policy |
 
 ---
@@ -47,7 +43,7 @@ Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking lea
 |---|---|
 | Frontend | Nuxt 4 (Vue 3, SPA `ssr: false`) + Tailwind CSS 4 + `@urql/vue` |
 | Auth | Laravel Sanctum (SPA session cookie + CSRF) |
-| Billing | Stripe Checkout + Billing Portal (subscriptions, monthly voice-minute allowances) |
+| Mail | Laravel Mail (`MAIL_MAILER=log` by default; optional Resend via `RESEND_API_KEY` for email verification & password reset) |
 | API | Laravel 13 + Lighthouse GraphQL (`/graphql`) |
 | Realtime | Laravel Reverb (Pusher protocol for GraphQL subscriptions through Laravel Echo) |
 | Queues | Redis 7 + Laravel Horizon |
@@ -57,12 +53,11 @@ Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking lea
 | STT / TTS | Deepgram Nova-3 / Deepgram Aura-2 |
 | LLM (async) | DeepSeek-V3 through `laravel/ai` (mistake analysis, scenario goal review, and CEFR assessment) |
 | LLM (dialogue) | Groq / Cerebras / OpenAI (`LLM_PROVIDER`; slow providers such as DeepSeek are blocked at startup) |
-| Observability | Sentry (PII scrubber), CloudWatch Metrics (`TurnLatencyMs`, `VoiceSeconds`), Laravel Telescope (dev) |
 
 ### Main Dependencies
 
 **Backend (`backend/composer.json`):**
-- **Prod:** `laravel/framework` (^13.17), `nuwave/lighthouse` (^6.70), `laravel/sanctum` (^4.0), `laravel/reverb` (^1.11), `laravel/horizon` (^5.49), `laravel/ai` (^0.11.2), `dij-digital/deepgram-laravel` (^0.1.3), `aws/aws-sdk-php` (^3.395), `firebase/php-jwt` (^7.1), `sentry/sentry-laravel` (^4.27).
+- **Prod:** `laravel/framework` (^13.17), `nuwave/lighthouse` (^6.70), `laravel/sanctum` (^4.0), `laravel/reverb` (^1.11), `laravel/horizon` (^5.49), `laravel/ai` (^0.11.2), `dij-digital/deepgram-laravel` (^0.1.3), `aws/aws-sdk-php` (^3.395), `firebase/php-jwt` (^7.1).
 - **Dev:** `pestphp/pest` (^5.2), `phpunit/phpunit` (^13.3), `laravel/pint` (^1.27), `laravel/telescope` (^5.24), `rector/rector` (^2.6).
 
 **Frontend (`frontend/package.json`):**
@@ -73,11 +68,15 @@ Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking lea
 
 ## Local Setup
 
-### Option 1: Full Docker Launch
+### Option 1: Full Docker Launch (Quick Start)
 
 ```bash
+cp .env.example .env
+# Fill in DEEPGRAM_API_KEY, DEEPSEEK_API_KEY, and a fast dialogue LLM key (e.g. GROQ_API_KEY)
 docker compose --profile full up -d
 ```
+
+Transactional emails (email verification, password reset) default to `MAIL_MAILER=log` so local runs need no mail provider; to send real emails via Resend, set `MAIL_MAILER=resend` and `RESEND_API_KEY` in `.env`.
 
 ### Option 2: Hybrid Development Mode (Infrastructure in Docker, PHP/Nuxt on the Host)
 
@@ -141,7 +140,7 @@ docker build -t ai-language-coach/web ./frontend
 docker build -t ai-language-coach/agent ./agent
 ```
 
-The `ai-language-coach/api` image (nginx + php-fpm under supervisord on `:8080`) is used for all Laravel roles in ECS and `docker-compose.prod.yml`:
+The `ai-language-coach/api` image (nginx + php-fpm under supervisord on `:8080`) is used for all Laravel roles in `--profile full`:
 - `laravel-app`: default `CMD` (nginx + php-fpm on `:8080`)
 - `horizon-worker`: `php artisan horizon`
 - `reverb`: `php artisan reverb:start --host=0.0.0.0 --port=8081`

@@ -2,8 +2,6 @@
 
 namespace App\Privacy;
 
-use App\Billing\StripeGateway;
-use App\Billing\SubscriptionCancellationFailed;
 use App\Enums\VoiceSessionStatus;
 use App\Models\User;
 use App\Models\VoiceSession;
@@ -22,22 +20,16 @@ final class AccountDeletionService
     public function __construct(
         private readonly StoresSubscriptions $storage,
         private readonly S3Client $s3Client,
-        private readonly StripeGateway $stripe,
-        private readonly ?SchemaBuilder $schemaBuilder = null,
-        private readonly ?LiveKitApi $liveKitApi = null,
+        private readonly SchemaBuilder $schemaBuilder,
+        private readonly LiveKitApi $liveKitApi,
     ) {}
 
     /**
-     * Permanently deletes a user account, all associated data, subscriptions, and stored audio.
+     * Permanently deletes a user account, all associated data, and stored audio.
      */
     public function delete(User $user): void
     {
         $userId = $user->getKey();
-
-        // Billing first, and fail closed: deleting the row while Stripe still
-        // charges the learner would leave nothing to cancel and no one to
-        // reconcile against.
-        $this->cancelSubscriptions($user);
 
         // Collect any active/pending LiveKit rooms before removing voice_sessions
         // so we can terminate them best-effort after the transaction commits.
@@ -95,31 +87,6 @@ final class AccountDeletionService
     }
 
     /**
-     * Stops every Stripe subscription that could still charge this learner.
-     *
-     * Statuses that are already terminal are skipped; everything that Stripe
-     * may still invoice is cancelled, including `past_due` and `unpaid`.
-     *
-     * @throws SubscriptionCancellationFailed when Stripe refuses or is unreachable
-     */
-    private function cancelSubscriptions(User $user): void
-    {
-        $subscriptions = $user->subscriptions()
-            ->whereIn('status', ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'])
-            ->get();
-
-        foreach ($subscriptions as $subscription) {
-            try {
-                $this->stripe->cancelSubscription($subscription->stripe_subscription_id);
-            } catch (Throwable $exception) {
-                report($exception);
-
-                throw SubscriptionCancellationFailed::forSubscription($subscription->stripe_subscription_id);
-            }
-        }
-    }
-
-    /**
      * Clears all Lighthouse subscription subscribers associated with the user across all topics.
      */
     public function clearSubscribersForUser(User $user, string $userId): void
@@ -159,17 +126,15 @@ final class AccountDeletionService
             'SESSION_FEEDBACK_READY',
         ];
 
-        if ($this->schemaBuilder !== null) {
-            try {
-                $subscriptionType = $this->schemaBuilder->schema()->getSubscriptionType();
-                if ($subscriptionType !== null) {
-                    foreach (array_keys($subscriptionType->getFields()) as $fieldName) {
-                        $topics[] = strtoupper(Str::snake($fieldName));
-                    }
+        try {
+            $subscriptionType = $this->schemaBuilder->schema()->getSubscriptionType();
+            if ($subscriptionType !== null) {
+                foreach (array_keys($subscriptionType->getFields()) as $fieldName) {
+                    $topics[] = strtoupper(Str::snake($fieldName));
                 }
-            } catch (Throwable) {
-                // Fall back to known topics
             }
+        } catch (Throwable) {
+            // Fall back to known topics
         }
 
         return array_values(array_unique($topics));
@@ -235,7 +200,7 @@ final class AccountDeletionService
      */
     private function deleteActiveLiveKitRooms(array $roomNames): void
     {
-        if ($this->liveKitApi === null || $roomNames === []) {
+        if ($roomNames === []) {
             return;
         }
 

@@ -1,31 +1,11 @@
 """
-Process-wide logging and the Sentry adapter.
+Process-wide logging for the voice agent worker.
 
-One logger and one Sentry integration for the whole worker, so a session's log
-lines and its captured exceptions land under the same name and through the same
-handler whichever module raised them. `agent.py` initialises Sentry through here
-before the rest of the runtime is imported, which is what makes a startup
-failure visible in Sentry instead of only in the container log.
+One logger for the whole worker, so a session's log lines land under the same
+name and through the same handler whichever module emits them.
 """
 
 import logging
-
-if __package__:  # imported as `agent.observability`
-    from .sentry_integration import (
-        capture_exception,
-        init_sentry,
-        is_sentry_enabled,
-        scrub_event,
-        set_session_tags,
-    )
-else:  # run as a flat script: `python agent.py`, the container layout, the tests
-    from sentry_integration import (
-        capture_exception,
-        init_sentry,
-        is_sentry_enabled,
-        scrub_event,
-        set_session_tags,
-    )
 
 logger = logging.getLogger("ai-language-coach-agent")
 logger.setLevel(logging.INFO)
@@ -41,10 +21,5 @@ if not logger.handlers:
     logger.addHandler(_log_handler)
 
 __all__ = [
-    "capture_exception",
-    "init_sentry",
-    "is_sentry_enabled",
     "logger",
-    "scrub_event",
-    "set_session_tags",
 ]

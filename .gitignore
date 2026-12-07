@@ -10,7 +10,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-!.env.production.example
 
 # Зависимости
 node_modules/
@@ -18,7 +17,7 @@ vendor/
 !backend/resources/views/vendor/
 !backend/resources/views/vendor/**
 
-# Python (voice agent, benchmarks, load)
+# Python (voice agent)
 __pycache__/
 *.py[cod]
 .venv/
@@ -46,29 +45,6 @@ blob-report/
 playwright/.cache/
 e2e/.auth/
 .auth/
-
-# Benchmark & load test run outputs
-benchmarks/results/*.json
-load/results/*.json
-
-# Terraform: provider cache, local state, and local variable files
-# (`.terraform.lock.hcl` and `*.tfvars.example` stay tracked)
-infra/terraform/.terraform/
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-*.tfvars.json
-!*.tfvars.example
-*.tfplan
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
-.terraformrc
-terraform.rc
-crash.log
-crash.*.log
 
 # graphify knowledge graph (regenerate: graphify update .)
 graphify-out/

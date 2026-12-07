@@ -32,12 +32,10 @@
 
 | Путь | Что это | Канон |
 |---|---|---|
-| `backend/` | Laravel 13 + Lighthouse GraphQL (`/graphql`), Sanctum (SPA-куки + CSRF), Reverb, Horizon. Домен — папка в `backend/app/`: `Voice`, `Grammar`, `Review`, `Scenarios`, `Assessments`, `Mistakes`, `Privacy`, `Billing`, `Observability`; рядом инфраструктурные `GraphQL`, `Console`, `Providers`, `Support`, `Enums`, `Rules`, `Models`, `Http`. Схема — `backend/graphql/schema.graphql` + доменные файлы в `backend/graphql/types/` | `backend/AGENTS.md` (Laravel Boost), `README.md` |
-| `frontend/` | Nuxt 4 SPA (`ssr: false`), Vue 3, Tailwind 4, `@urql/vue`, Echo + pusher-js. Маршруты: `/`, `/roadmap`, `/lesson/{cardId}`, `/talk`, `/talk/{code}`, `/reflect/{id}`, `/review`, `/level`, `/pricing`, `/settings` (+ `/settings/account`, `/settings/billing`, `/settings/appearance`, `/settings/privacy`), `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/dev/*`. Старые `/onboarding`, `/practice/{cardId}`, `/session/{id}` — страницы-редиректы 301 | `frontend/README.md`, `docs/design/README.md` |
+| `backend/` | Laravel 13 + Lighthouse GraphQL (`/graphql`), Sanctum (SPA-куки + CSRF), Reverb, Horizon. Домен — папка в `backend/app/`: `Voice`, `Grammar`, `Review`, `Scenarios`, `Assessments`, `Mistakes`, `Privacy`; рядом инфраструктурные `GraphQL`, `Console`, `Providers`, `Support`, `Enums`, `Rules`, `Models`, `Http`. Схема — `backend/graphql/schema.graphql` + доменные файлы в `backend/graphql/types/` | `backend/AGENTS.md` (Laravel Boost), `README.md` |
+| `frontend/` | Nuxt 4 SPA (`ssr: false`), Vue 3, Tailwind 4, `@urql/vue`, Echo + pusher-js. Маршруты: `/`, `/roadmap`, `/lesson/{cardId}`, `/talk`, `/talk/{code}`, `/reflect/{id}`, `/review`, `/level`, `/settings` (+ `/settings/account`, `/settings/appearance`, `/settings/privacy`), `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/dev/*`. Старые `/onboarding`, `/practice/{cardId}`, `/session/{id}` — страницы-редиректы 301 | `frontend/README.md`, `docs/design/README.md` |
 | `agent/` | Python-воркер `livekit-agents`: STT Deepgram, TTS Deepgram Aura (Cartesia — fallback), диалоговая LLM. Один модуль — один вопрос, таблица в README | `agent/README.md` |
 | `e2e/` | Playwright smoke против живого стека | `e2e/README.md` |
-| `infra/`, `docker/`, `docs/deployment.md` | Terraform (ECS/RDS/ElastiCache/LiveKit EC2), Caddy, однохостовый прод | `docs/deployment.md` |
-| `load/`, `benchmarks/` | Ёмкость голосового пула, TTFT диалоговых LLM | `load/README.md`, `benchmarks/README.md` |
 | `ai-language-coach-plan.md` | Исходный архитектурный план. **Датированные статус-блоки описывают состояние на свою дату**, не сейчас | — |
 | `docs/scenario-practice.md`, `docs/knowledge-graph.md` | Планы фич: второй режим разговора и граф вместо линейного роадмапа | — |
 
@@ -92,10 +90,6 @@
 7. **Подписки — только через `useLighthouseSubscription`.** Он держит сокет-ID, авторизацию
    приватного канала, конверт `{more, result}` и teardown; транспорт — Pusher-протокол, не
    `graphql-ws`. Подписываемые поля объявляются nullable: при подписке они резолвятся в `null`.
-8. **Биллинг идемпотентен, минуты считаются по ledger.** `stripe_events` дедуплицирует
-   доставки в одной транзакции с эффектом; лимит минут читается из `voice_sessions.duration_sec`
-   за месячное окно от даты подписки, отдельного счётчика нет; `ProductionSanityCheck` не пускает
-   `sk_test_` в production; удаление аккаунта сначала отменяет подписку в Stripe.
 
 ## Память проекта
 

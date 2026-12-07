@@ -171,12 +171,12 @@ jobs:
       - name: Run tests
         working-directory: agent
         # Discovery rather than one named file: the suite grew past
-        # test_turn_metrics.py (the Sentry scrubber, the worker-pool settings, the
-        # dialogue-model and turn-handling decisions, and the SDK integration tests
-        # that build a real AgentSession from them) and a hard-coded filename
-        # silently stops covering the tests added beside it. 99 tests here; a host
-        # run without livekit-agents skips the 16 that need it, and this job
-        # installs it from requirements.txt.
+        # test_turn_metrics.py (the worker-pool settings, the dialogue-model and
+        # turn-handling decisions, and the SDK integration tests that build a
+        # real AgentSession from them) and a hard-coded filename silently stops
+        # covering the tests added beside it. A host run without livekit-agents
+        # skips the tests that need it, and this job installs it from
+        # requirements.txt.
         run: python -m unittest discover -s . -p "test_*.py"
 
       - name: Run scenario prompt tests
@@ -199,8 +199,8 @@ jobs:
     # production sanity check refused the development defaults, and the API image
     # stopped building while every other job stayed green. See decision 57.
     #
-    # `backend/Dockerfile` is what ECS deploys for four services (api, horizon,
-    # reverb, migrations), so a failure here is a failed deployment.
+    # `backend/Dockerfile` backs api, horizon, reverb, and migrations in the
+    # full profile.
     name: Containers — build and boot the images
     runs-on: ubuntu-latest
 

@@ -28,7 +28,6 @@ const { user } = useAuth()
 const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
 
 const consentOpen = ref(false)
-const limitOpen = ref(false)
 
 const code = computed(() => String(route.params.code ?? ''))
 
@@ -58,7 +57,6 @@ const audioElement = ref<HTMLAudioElement | null>(null)
 const {
   status,
   error: voiceError,
-  limit,
   sessionId,
   agentPresent,
   elapsedSeconds,
@@ -69,12 +67,6 @@ const {
   reset,
 } = useConversation({ audioElement })
 
-watch(limit, (value) => {
-  if (value) {
-    limitOpen.value = true
-  }
-})
-
 // Navigating between scenarios (`/talk/a -> /talk/b`) reuses the same component
 // instance; leave any active session and reset state for the new scenario.
 watch(code, (next, prev) => {
@@ -83,7 +75,6 @@ watch(code, (next, prev) => {
   }
 
   consentOpen.value = false
-  limitOpen.value = false
   editingCustom.value = false
   deletingCustom.value = false
   customError.value = null
@@ -351,12 +342,6 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
       v-if="consentOpen"
       @confirmed="onConsentConfirmed"
       @cancelled="consentOpen = false"
-    />
-
-    <VoiceLimitGate
-      v-if="limitOpen && limit"
-      :limit="limit"
-      @close="limitOpen = false"
     />
 
     <!-- Remote audio is attached to this element by the LiveKit room. -->

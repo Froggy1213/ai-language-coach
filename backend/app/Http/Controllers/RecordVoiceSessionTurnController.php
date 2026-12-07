@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Observability\PublishTurnMetrics;
 use App\Voice\VoiceSessionLifecycle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +16,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class RecordVoiceSessionTurnController extends Controller
 {
+    /** @var list<string> */
+    private const LATENCY_STAGES = ['stt_final', 'llm_first_token', 'tts_first_chunk', 'total_turnaround'];
+
     public function __construct(private readonly VoiceSessionLifecycle $lifecycle) {}
 
     public function __invoke(Request $request, int $session): JsonResponse
@@ -44,7 +46,7 @@ final class RecordVoiceSessionTurnController extends Controller
             'transcript' => $validated['transcript'] ?? null,
         ];
 
-        foreach (PublishTurnMetrics::STAGES as $stage) {
+        foreach (self::LATENCY_STAGES as $stage) {
             $turn[$stage] = array_key_exists($stage, $validated) && $validated[$stage] !== null
                 ? (float) $validated[$stage]
                 : null;

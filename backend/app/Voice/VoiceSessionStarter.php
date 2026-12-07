@@ -2,9 +2,6 @@
 
 namespace App\Voice;
 
-use App\Billing\VoiceAllowanceResolver;
-use App\Billing\VoiceMinutesExhausted;
-use App\Billing\VoiceSubscriptionInactive;
 use App\Enums\VoiceSessionFailReason;
 use App\Enums\VoiceSessionKind;
 use App\Enums\VoiceSessionStatus;
@@ -41,33 +38,29 @@ final class VoiceSessionStarter
 {
     public function __construct(
         private readonly VoiceSessionQuota $quota,
-        private readonly VoiceAllowanceResolver $allowances,
         private readonly VoiceAgentDispatcher $dispatcher,
         private readonly VoiceSessionLifecycle $lifecycle,
     ) {}
 
     /**
      * @throws VoiceDailyLimitReached when the learner has used up today's sessions
-     * @throws VoiceMinutesExhausted when the plan's voice allowance is spent
-     * @throws VoiceSubscriptionInactive when the subscription cannot fund a session
      * @throws VoiceFleetBusy when no agent takes the room
      * @throws VoiceStartFailed when room creation, dispatch or the agent wait fails
      */
     public function start(User $user, PracticeSubject $subject): VoiceSession
     {
-        /** @var array{0: VoiceSession, 1: int|null} $reserved */
-        [$session, $remainingAllowanceSeconds] = DB::transaction(function () use ($user, $subject): array {
+        /** @var VoiceSession $session */
+        $session = DB::transaction(function () use ($user, $subject): VoiceSession {
             // Locking the user's row serialises concurrent start attempts for
             // one learner so that concurrent requests cannot race past the daily
-            // session limit, open parallel rooms across subjects, or double-spend
-            // remaining voice minutes.
+            // session limit or open parallel rooms across subjects.
             User::query()->whereKey($user->getKey())->lockForUpdate()->first();
 
             $staleThreshold = (float) config('voice.agent.join_timeout_seconds') + 30.0;
             $staleBefore = Date::now()->subSeconds($staleThreshold);
 
             // Retire stale pending rows across all subjects so abandoned starts
-            // neither block a fresh session nor inflate in-flight allowance holds.
+            // never block a fresh session.
             $user->voiceSessions()
                 ->where('status', VoiceSessionStatus::Pending)
                 ->where('created_at', '<', $staleBefore)
@@ -78,7 +71,7 @@ final class VoiceSessionStarter
 
             // Re-check idempotency under lock in case a concurrent request won the race.
             if ($existing = $this->currentSession($user, $subject)) {
-                return [$existing, null];
+                return $existing;
             }
 
             $this->quota->ensureWithinDailyLimit($user);
@@ -88,8 +81,8 @@ final class VoiceSessionStarter
             }
 
             // Enforce at most one live (pending or active) voice session per
-            // learner across all subjects so parallel rooms cannot bypass the
-            // voice-minute paywall or hold multiple workers simultaneously.
+            // learner across all subjects so parallel rooms cannot hold multiple
+            // workers simultaneously.
             $hasOtherLiveSession = $user->voiceSessions()
                 ->where(function (Builder $query) use ($staleBefore): void {
                     $query->where('status', VoiceSessionStatus::Active)
@@ -107,11 +100,6 @@ final class VoiceSessionStarter
                 );
             }
 
-            // The daily cap is anti-abuse; this is what the learner paid for.
-            // Checked under the same lock, so two concurrent starts cannot both
-            // spend the last remaining minute.
-            $allowance = $this->allowances->ensureCanStart($user);
-
             // The room name is derivable from a primary key on purpose: it is not a
             // secret, it is an address. What protects the room is the signed token.
             // Exactly one subject column is filled, so the "one subject" invariant
@@ -127,7 +115,7 @@ final class VoiceSessionStarter
             $session->room_name = 'practice-'.$session->getKey();
             $session->save();
 
-            return [$session, $allowance->remainingSeconds()];
+            return $session;
         });
 
         // If the session was already created by a concurrent request, reuse it.
@@ -136,7 +124,7 @@ final class VoiceSessionStarter
         }
 
         try {
-            $this->dispatcher->dispatch($session, $subject, $user, $remainingAllowanceSeconds);
+            $this->dispatcher->dispatch($session, $subject, $user);
         } catch (VoiceFleetBusy $exception) {
             // The room exists and the learner was never told about it. It is not
             // closed here: LiveKit's own empty timeout (VOICE_ROOM_EMPTY_TIMEOUT)

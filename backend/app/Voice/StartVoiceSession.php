@@ -2,8 +2,6 @@
 
 namespace App\Voice;
 
-use App\Billing\VoiceMinutesExhausted;
-use App\Billing\VoiceSubscriptionInactive;
 use App\Enums\LessonCardStatus;
 use App\Enums\RoadmapStatus;
 use App\Enums\VoiceSessionStatus;
@@ -160,28 +158,6 @@ final class StartVoiceSession
             throw new Error(
                 $exception->getMessage(),
                 extensions: ['code' => 'VOICE_ASSESSMENT_LIMIT_REACHED'],
-                previous: $exception,
-            );
-        } catch (VoiceMinutesExhausted $exception) {
-            throw new Error(
-                $exception->getMessage(),
-                extensions: [
-                    'code' => 'VOICE_MINUTES_EXHAUSTED',
-                    'planCode' => $exception->planCode,
-                    'hasSubscription' => $exception->hasSubscription,
-                    'usedSeconds' => $exception->usedSeconds,
-                    'includedSeconds' => $exception->includedSeconds,
-                    'resetsAt' => $exception->resetsAt?->toIso8601String(),
-                ],
-                previous: $exception,
-            );
-        } catch (VoiceSubscriptionInactive $exception) {
-            throw new Error(
-                $exception->getMessage(),
-                extensions: [
-                    'code' => 'VOICE_SUBSCRIPTION_INACTIVE',
-                    'status' => $exception->status,
-                ],
                 previous: $exception,
             );
         } catch (VoiceFleetBusy $exception) {

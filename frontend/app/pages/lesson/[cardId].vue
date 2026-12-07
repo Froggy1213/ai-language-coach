@@ -26,7 +26,6 @@ const { user } = useAuth()
 const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
 
 const consentOpen = ref(false)
-const limitOpen = ref(false)
 
 const { roadmap, fetching, error: queryError } = useRoadmap({
   requestPolicy: 'cache-and-network',
@@ -60,7 +59,6 @@ const audioElement = ref<HTMLAudioElement | null>(null)
 const {
   status,
   error,
-  limit,
   sessionId,
   agentPresent,
   elapsedSeconds,
@@ -71,14 +69,6 @@ const {
   reset,
 } = useConversation({ audioElement })
 
-// A refused start is not just an error string: the paywall needs the numbers
-// from the GraphQL extension, so the dialog opens on `limit`, not on `error`.
-watch(limit, (value) => {
-  if (value) {
-    limitOpen.value = true
-  }
-})
-
 // Navigating between lesson cards (`/lesson/1 -> /lesson/2`) reuses the same
 // component instance; leave any active session and reset state for the new card.
 watch(cardId, (next, prev) => {
@@ -87,7 +77,6 @@ watch(cardId, (next, prev) => {
   }
 
   consentOpen.value = false
-  limitOpen.value = false
   finishPending.value = false
   void reset()
 })
@@ -256,12 +245,6 @@ const ended = computed(() => status.value === 'ended')
       v-if="consentOpen"
       @confirmed="onConsentConfirmed"
       @cancelled="consentOpen = false"
-    />
-
-    <VoiceLimitGate
-      v-if="limitOpen && limit"
-      :limit="limit"
-      @close="limitOpen = false"
     />
 
     <!-- Remote audio is attached to this element by the LiveKit room. -->

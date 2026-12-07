@@ -1,5 +1,5 @@
 import type { CombinedError } from '@urql/vue'
-import { errors as errorsCopy, lesson, paywall, talk } from '~/constants/strings'
+import { errors as errorsCopy, lesson, talk } from '~/constants/strings'
 import { graphQLErrorMessageFor } from '~/utils/graphql-error'
 
 /**
@@ -17,8 +17,6 @@ export function mapVoiceError(failure: CombinedError): string {
       VOICE_START_FAILED: errorsCopy.voiceStartFailed,
       VOICE_DAILY_LIMIT_REACHED: errorsCopy.voiceDailyLimitReached,
       VOICE_ASSESSMENT_LIMIT_REACHED: errorsCopy.voiceAssessmentLimitReached,
-      VOICE_MINUTES_EXHAUSTED: paywall.title,
-      VOICE_SUBSCRIPTION_INACTIVE: paywall.inactiveTitle,
       LESSON_CARD_NOT_FOUND: errorsCopy.lessonCardNotFound,
       LESSON_CARD_LOCKED: errorsCopy.lessonCardLocked,
       // The catalogue can change between the picker render and the tap.

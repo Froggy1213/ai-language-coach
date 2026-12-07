@@ -58,8 +58,7 @@ x-laravel-environment: &laravel-environment
 
   # A local-development key ONLY. Committed so this profile works with no .env
   # at all, but every service sharing it can read every other service's cookies
-  # and tokens — which is exactly what production must not do, and why plan §7
-  # takes the real key from Secrets Manager.
+  # and tokens — never use this default in production.
   APP_KEY: ${APP_KEY:-base64:/z0ptXSDQvAl3H0G0+Yn+HjGr+x+kaKcXBkzrEv2iZE=}
 
   # Not decoration: Laravel derives the session cookie's *name* from APP_NAME
@@ -83,8 +82,7 @@ x-laravel-environment: &laravel-environment
 
   SESSION_DRIVER: database
   # Plain http locally: a Secure cookie would be dropped by the browser and
-  # every session would silently fail to persist. Production sets this to true
-  # (infra/terraform/ecs.tf, laravel_common_env).
+  # every session would silently fail to persist. Set to true behind TLS.
   SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
   CACHE_STORE: database
   QUEUE_CONNECTION: redis
@@ -136,8 +134,7 @@ x-laravel-environment: &laravel-environment
   # Browser origins allowed to make credentialed requests; never '*'.
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
 
-  # No reverse proxy in front of the local stack, so trust none. Production
-  # sets the VPC CIDR (infra/terraform/ecs.tf).
+  # No reverse proxy in front of the local stack, so trust none.
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
 
   AWS_ENDPOINT: http://minio:9000
@@ -170,20 +167,6 @@ x-laravel-environment: &laravel-environment
   LIVEKIT_SERVER_TOKEN_TTL_SECONDS: ${LIVEKIT_SERVER_TOKEN_TTL_SECONDS:-60}
   VOICE_AGENT_NAME: ${VOICE_AGENT_NAME:-ai-language-coach}
   VOICE_INTERNAL_SECRET: ${VOICE_INTERNAL_SECRET:-82cba8627ffb6407e152a3baa17f586b85f213cacb9b55b9}
-
-  # Error tracking and the metrics sink (plan §1, §7). Both are inert by
-  # default: no DSN means the SDK never attempts delivery, and the sink resolves
-  # to NullMetricPublisher unless it is switched on. They are named here rather
-  # than left to the image because backend/.env is excluded from it — the same
-  # omission that cost this profile its Lighthouse keys (README, decision 34).
-  SENTRY_LARAVEL_DSN: ${SENTRY_LARAVEL_DSN:-}
-  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-local}
-  SENTRY_RELEASE: ${SENTRY_RELEASE:-}
-  CLOUDWATCH_METRICS_ENABLED: ${CLOUDWATCH_METRICS_ENABLED:-false}
-  CLOUDWATCH_METRICS_NAMESPACE: ${CLOUDWATCH_METRICS_NAMESPACE:-AiLanguageCoach/Voice}
-  CLOUDWATCH_METRICS_REGION: ${CLOUDWATCH_METRICS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}
-  CLOUDWATCH_METRICS_ENVIRONMENT: ${CLOUDWATCH_METRICS_ENVIRONMENT:-local}
-  VOICE_MONTHLY_MINUTES_BUDGET: ${VOICE_MONTHLY_MINUTES_BUDGET:-300}
 
   # Retention windows (plan §5, §7). The purge commands are scheduled, so a
   # container without these would silently fall back to the host defaults.
@@ -247,8 +230,7 @@ services:
   # `unauthorized: access to the requested resource is not authorized` rather
   # than a 404. The account is free and the images are still AGPL-licensed;
   # MINIO_IMAGE/MINIO_MC_IMAGE exist so a mirror or an already-cached tag can be
-  # substituted without editing this file. None of this affects a deployment,
-  # which uses a real bucket (see docs/deployment.md).
+  # substituted without editing this file.
   minio:
     # Pinned, not `latest`: a floating tag means two developers (or a developer
     # and CI) can exercise different MinIO releases, and this one is the image
@@ -315,7 +297,7 @@ services:
     # call down and reconnects about every 15 seconds, long before the agent can
     # hold a conversation. v1.13.1 is the version verified against this client
     # here, and it still registers the pinned livekit-agents 1.8.x worker
-    # (protocol 17). Keep infra/livekit/*.tpl on the same tag.
+    # (protocol 17).
     image: livekit/livekit-server:v1.13.1
     container_name: coach_livekit
     restart: unless-stopped
@@ -432,18 +414,11 @@ services:
       # Worker pool capacity (plan §5, §7). livekit-agents 1.8.5 does not read
       # these itself — agent/worker.py passes them into WorkerOptions — and it has no
       # max_processes field at all: the concurrency ceiling is load_threshold
-      # plus the container's CPU, measured by load/dispatch_capacity.py.
+      # plus the container's CPU.
       NUM_IDLE_PROCESSES: ${NUM_IDLE_PROCESSES:-4}
       LOAD_THRESHOLD: ${LOAD_THRESHOLD:-0.7}
-      # Kept below the ECS stopTimeout it runs under: Fargate caps stopTimeout at
-      # 120s and SIGKILLs whatever is left, so a longer drain is not a longer
-      # drain. Locally there is no such cap, and Compose honours this value.
+      # How long an in-flight call may finish after SIGTERM.
       DRAIN_TIMEOUT_SECONDS: ${DRAIN_TIMEOUT_SECONDS:-110}
-      # Error tracking (plan §1, §7). Inert while the DSN is empty.
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-${APP_ENV:-local}}
-      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
-      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:

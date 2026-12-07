@@ -728,28 +728,23 @@ class TestReportSessionFailure(unittest.IsolatedAsyncioTestCase):
 
         with patch("os.getenv", side_effect=lambda k, d=None: "secret" if "SECRET" in k else d or "http://backend"), \
              patch("backend.aiohttp", mock_aiohttp), \
-             patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep, \
-             patch("backend.capture_exception") as mock_capture:
+             patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             await report_session_failure(42, "agent_error")
             self.assertEqual(mock_session.post.call_count, 2)
             mock_sleep.assert_awaited_once_with(0.5)
-            mock_capture.assert_not_called()
 
-    async def test_report_session_failure_exhausted_retries_calls_capture_exception(self):
+    async def test_report_session_failure_exhausted_retries_logs_error(self):
         exc = Exception("network down")
         mock_session, mock_aiohttp = self._create_mock_session_and_aiohttp([exc, exc])
 
         with patch("os.getenv", side_effect=lambda k, d=None: "secret" if "SECRET" in k else d or "http://backend"), \
              patch("backend.aiohttp", mock_aiohttp), \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep, \
-             patch("backend.capture_exception") as mock_capture:
+             patch("backend.logger.error") as mock_log_error:
             await report_session_failure(42, "agent_error")
             self.assertEqual(mock_session.post.call_count, 2)
             mock_sleep.assert_awaited_once_with(0.5)
-            mock_capture.assert_called_once_with(
-                exc,
-                tags={"voice_session_id": "42", "failure_path": "backend_report"},
-            )
+            mock_log_error.assert_called_once()
 
     async def test_report_session_failure_422_no_retry(self):
         mock_resp = AsyncMock(status=422)

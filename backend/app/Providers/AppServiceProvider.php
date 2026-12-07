@@ -6,10 +6,7 @@ use App\Assessments\AssessmentAudioStorage;
 use App\Assessments\CefrAssessor;
 use App\Assessments\DeepSeekCefrAssessor;
 use App\Assessments\S3AssessmentAudioStorage;
-use App\Billing\StripeGateway;
-use App\Billing\StripeSdkGateway;
 use App\Enums\AssessmentStatus;
-use App\Enums\BillingInterval;
 use App\Enums\CefrLevel;
 use App\Enums\LessonCardStatus;
 use App\Enums\LevelSource;
@@ -88,13 +85,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(GoalReviewer::class, DeepSeekGoalReviewer::class);
         $this->app->bind(ScenarioDrafter::class, DeepSeekScenarioDrafter::class);
 
-        // Stripe is behind an interface so billing tests can assert what was
-        // sold without a network call, and so a misconfigured key fails in one
-        // place with BILLING_NOT_CONFIGURED rather than inside the SDK.
-        $this->app->bind(StripeGateway::class, fn (Application $app): StripeSdkGateway => new StripeSdkGateway(
-            (string) $app['config']->get('billing.secret'),
-        ));
-
         // LiveKit access tokens and the server API calls that dispatch the voice
         // agent (plan §5). A singleton because LiveKitApi wraps it and both read
         // the same key pair from `config/voice.php`.
@@ -142,7 +132,6 @@ class AppServiceProvider extends ServiceProvider
         $typeRegistry->register(new NativeEnumType(VoiceSessionStatus::class));
         $typeRegistry->register(new NativeEnumType(VoiceSessionKind::class));
         $typeRegistry->register(new NativeEnumType(LevelSource::class));
-        $typeRegistry->register(new NativeEnumType(BillingInterval::class));
 
         $this->registerRateLimiters();
     }
@@ -239,7 +228,5 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('gql-finish-voice-session', $byUserOrIp(30));
         RateLimiter::for('gql-review-submit', $byUserOrIp(60));
         RateLimiter::for('gql-delete-account', $byUserOrIp(5));
-        RateLimiter::for('gql-billing-checkout', $byUserOrIp(10));
-        RateLimiter::for('gql-billing-portal', $byUserOrIp(10));
     }
 }

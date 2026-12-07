@@ -137,6 +137,8 @@ if should_run api; then
         -e "APP_KEY=base64:$(openssl rand -base64 32)" \
         -e SESSION_SECURE_COOKIE=true \
         -e CORS_ALLOWED_ORIGINS=https://verify.example \
+        -e CACHE_STORE=array \
+        -e LIGHTHOUSE_SUBSCRIPTION_STORAGE=array \
         "${PREFIX}-api:${TAG}" > /dev/null
 
     STARTED+=("$api_container")
