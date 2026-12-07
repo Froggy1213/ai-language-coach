@@ -9,6 +9,7 @@ use App\Enums\AssessmentStatus;
 use App\Models\Assessment;
 use App\Models\User;
 use GraphQL\Error\Error;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
@@ -24,6 +25,13 @@ final class SubmitAssessment
     {
         $user = $context->user();
         assert($user instanceof User);
+
+        if (! $user->hasVerifiedEmail()) {
+            throw new Error(
+                'Email verification is required before submitting an assessment.',
+                extensions: ['code' => 'EMAIL_VERIFICATION_REQUIRED'],
+            );
+        }
 
         if (! $user->hasGivenVoiceConsent()) {
             throw new Error(
@@ -56,6 +64,20 @@ final class SubmitAssessment
 
             if ($user->assessments()->where('status', AssessmentStatus::Processing)->exists()) {
                 throw ValidationException::withMessages(['audioUrl' => ['An assessment is already being processed.']]);
+            }
+
+            $dailyLimit = (int) config('voice.daily_assessment_submit_limit', 10);
+            if ($dailyLimit > 0) {
+                $todayCount = $user->assessments()
+                    ->where('created_at', '>=', Date::now('UTC')->startOfDay())
+                    ->count();
+
+                if ($todayCount >= $dailyLimit) {
+                    throw new Error(
+                        "Daily assessment limit reached ({$dailyLimit} per day). Please try again tomorrow.",
+                        extensions: ['code' => 'ASSESSMENT_DAILY_LIMIT_REACHED'],
+                    );
+                }
             }
 
             $assessment = $user->assessments()->create([

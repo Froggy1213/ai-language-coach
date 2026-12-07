@@ -11,6 +11,7 @@ import { legal, pricing as copy } from '~/constants/strings'
  * `code`; prices and minutes come from `billingPlans`.
  */
 const { user } = useAuth()
+const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
 
 const {
   plans,
@@ -90,6 +91,10 @@ async function choose(plan: BillingPlan): Promise<void> {
     return
   }
 
+  if (emailUnverified.value) {
+    return
+  }
+
   await checkout(plan.code, interval.value)
 }
 </script>
@@ -131,6 +136,8 @@ async function choose(plan: BillingPlan): Promise<void> {
 
     <UiNotice v-if="plansError" :message="plansError" />
     <UiNotice v-if="error" :message="error" />
+
+    <EmailVerificationGate v-if="emailUnverified" context="billing" />
 
     <p v-if="plansFetching && plans.length === 0" class="flex items-center gap-3 text-[0.9375rem] text-[var(--ink-muted)]">
       <UiSpinner />
@@ -192,7 +199,7 @@ async function choose(plan: BillingPlan): Promise<void> {
             variant="primary"
             block
             :loading="checkingOut === `${plan.code}:${interval}` || (openingPortal && openingPlanCode === plan.code)"
-            :disabled="(checkingOut !== null && checkingOut !== `${plan.code}:${interval}`) || openingPortal"
+            :disabled="(checkingOut !== null && checkingOut !== `${plan.code}:${interval}`) || openingPortal || (emailUnverified && !hasActiveSubscription)"
             @click="choose(plan)"
           >
             {{

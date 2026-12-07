@@ -27,6 +27,26 @@ class ProductionSanityCheck
         self::assertReverbOriginsSecure($app);
         self::assertSecureSessionCookies($app);
         self::assertStripeKeysAreLive($app);
+        self::assertMailConfigured($app);
+    }
+
+    /**
+     * Ensure RESEND_API_KEY is configured when MAIL_MAILER=resend in production.
+     *
+     * @throws RuntimeException
+     */
+    public static function assertMailConfigured(?Application $app = null): void
+    {
+        $app = $app ?? app();
+        $mailer = (string) $app['config']->get('mail.default', '');
+
+        if ($mailer === 'resend' && trim((string) $app['config']->get('services.resend.key', '')) === '') {
+            throw new RuntimeException(
+                'Production sanity check failed: RESEND_API_KEY must be configured when MAIL_MAILER=resend in production. '.
+                'Without an API key, verification and password reset emails cannot be delivered. '.
+                'Set RESEND_API_KEY in your production secrets manager.'
+            );
+        }
     }
 
     /**

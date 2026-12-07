@@ -1,53 +1,59 @@
 # Progress
 
-Updated: 2026-12-02 · session: adaptive-voice-assessment — адаптивное 2-минутное голосовое интервью, быстрый старт и авто-калибровка уровня
+Updated: 2026-12-07 · session: pre-deploy-security-hardening — полный pre-deploy security-аудит и исправление всех 4 High и 18 Medium находок
 
 ## Сейчас
 
-На ветке `main` реализованы и собраны в Docker-стеке два улучшения первичного определения уровня:
+На ветке `main` (в рабочей копии, без коммита) закрыты все **4 High** и **18 Medium** находки pre-deploy security-аудита по всем слоям проекта:
 
-- **Backend (`backend/`):**
-  - Добавлены enum'ы `VoiceSessionKind` (`lesson`, `scenario`, `assessment`) и `LevelSource` (`voice_interview`, `monologue`, `self_selected`, `skipped`, `calibrated`), зарегистрированные через `NativeEnumType` и зеркалированные в `backend/graphql/codegen-enums.graphql`.
-  - `requestVoiceToken` принимает `assessment: Boolean` с 3-way XOR-валидацией (`PracticeSubject::assessment()`) и дневным лимитом интервью (`VOICE_ASSESSMENT_LIMIT_REACHED`, 3/день). `VoiceAgentDispatcher::jobMetadata()` передаёт `kind: "assessment"`, `max_turns: 5`, `max_duration_sec: 150`.
-  - Добавлен внутренний эндпоинт `POST /api/internal/sessions/{session}/complete` (`CompleteVoiceSessionController` под `X-Internal-Secret`), fallback-обработка закрытия комнаты в `VoiceSessionLifecycle`, джоба `AnalyzeInterviewAssessment`, методы `DeepSeekCefrAssessor::assessInterview()` и `assessCalibration()`, а также очистка `raw_data.dialogue` в `PurgeTranscripts`.
-  - Для быстрого старта и непрерывной калибровки добавлены миграции (`2026_12_02_000001`–`000003`), мутации `selectInitialLevel` и `dismissCalibrationNotice`, поля калибровки у `User`, `LevelCalibrator` (срабатывает в `AnalyzeVoiceSessionMistakes` после 3 завершённых `lesson`/`scenario` сессий с репликами ученика) и `RoadmapGenerator::recalibrate()` с сохранением пройденных уроков.
-- **Agent (`agent/`):**
-  - В `agent/prompts.py` добавлена сцена `ASSESSMENT_SCENE` (старт с ~A2 вопроса, адаптация A1–C1 за 3–5 ходов, запрет исправлений, маркер `[ASSESSMENT_COMPLETE]` с вырезанием до TTS в `strip_markdown_for_tts` / `strip_markdown_stream`).
-  - В `agent/backend.py` и `agent/session.py` добавлены `report_session_complete()` и `AssessmentSessionController` (лимит 150 с, учёт ходов и транскрипта, отчёт при завершении или раннем отключении).
-- **Frontend (`frontend/`):**
-  - На `/level` основным путём стало 2-минутное голосовое интервью через `ConversationStage` + `useConversation` (`{ assessment: true }`) с подпиской `assessmentReady` и защитой `checkNow()` от устаревшего `previousAssessmentId`; добавлен быстрый старт (`A1`–`C1` или пропуск), а 1-минутная запись монолога оставлена как fallback.
-  - На `/` добавлены прогресс-бейдж калибровки и закрываемое уведомление о смене уровня; вся японская копия вынесена в `frontend/app/constants/strings.ts`, `frontend/app/types/graphql.ts` обновлён через `codegen`.
-- **Docker (`docker compose --profile full`):** пересобраны образы `api`, `web` и `voice-agent`, пересозданы и работают все 10 сервисов (`Up (healthy)`), в `coach_api` применены все 26 миграций и сброшен кэш Lighthouse.
+- **Backend — Auth, GraphQL и удаление аккаунта (H1, M1–M4):**
+  - `backend/config/lighthouse.php`: `query_cache.enable` по умолчанию `false` (`LIGHTHOUSE_QUERY_CACHE_ENABLE`), защита от исчерпания диска/OPcache до `@guard`/`@throttle`.
+  - `backend/app/Http/Middleware/RejectGraphQLBatching.php`, `backend/app/GraphQL/Subscriptions/SubscriptionRouter.php`, `backend/app/Providers/AppServiceProvider.php`, `backend/graphql/schema.graphql`, `backend/app/GraphQL/Queries/Mistakes.php`: запрещён GraphQL HTTP batching (HTTP 400 `BATCHING_NOT_SUPPORTED`), добавлен route-level rate limiting на `/graphql` и `/graphql/subscriptions/auth`, добавлен `@throttle` на ранее не защищённые мутации, ограничен вывод `mistakes(limit)` (по умолчанию 200, макс. 500).
+  - `backend/app/GraphQL/Mutations/UpdatePassword.php`, `ResetPassword.php`, `backend/app/Privacy/AccountDeletionService.php`: ротация `remember_token`, отзыв `$user->tokens()->delete()`, очистка `password_reset_tokens` и чужих `sessions`, best-effort завершение активных комнат LiveKit (`deleteRoom()`) при удалении аккаунта.
+  - `backend/app/GraphQL/Mutations/UpdateProfile.php`, `UpdateProfileValidator.php`: смена email требует `currentPassword` (`PASSWORD_MISMATCH` при отсутствии/несовпадении).
+  - `backend/app/Providers/AppServiceProvider.php`: добавлен per-email rate limit поверх IP-лимита на `gql-login`, `gql-forgot-password`, `gql-reset-password`.
+- **Backend — Домены, биллинг, AI и наблюдаемость (H2, M5–M7):**
+  - `backend/app/Billing/VoiceAllowanceResolver.php`, `backend/app/Voice/VoiceSessionStarter.php`, `VoiceAgentDispatcher.php`: для in-flight сессий резервируется полный `max_session_seconds`, введён запрет параллельных сессий по разным субъектам (`VOICE_SESSION_ALREADY_ACTIVE`), в `jobMetadata()` передаётся `max_duration_sec` по остатку лимита минут.
+  - `backend/app/GraphQL/Mutations/SubmitAssessment.php`, `CreateAssessmentUploadUrl.php`, `DraftCustomScenario.php`, `backend/config/voice.php`: добавлены `hasVerifiedEmail()` (`EMAIL_VERIFICATION_REQUIRED`), `hasGivenVoiceConsent()` на upload URL и дневные квоты (`daily_assessment_submit_limit`, `daily_assessment_upload_url_limit`, `daily_scenario_draft_limit`).
+  - `backend/app/Observability/SentryEventScrubber.php`: расширен `SENSITIVE_KEYS` (`dialogue`, куки/CSRF/API-ключи), скрабятся `tags`/`user`, `scrubText()` покрывает JSON-массивы и объекты.
+  - `backend/app/GraphQL/Mutations/ConfirmCustomScenario.php`, `backend/app/Mistakes/DeepSeekGoalReviewer.php`, `DeepSeekMistakeAnalyzer.php`, `backend/app/Assessments/DeepSeekCefrAssessor.php`: санитизация control chars, XML-обрамление `<scenario_context>`/`<transcript>` с защитой от breakout-тегов и лимиты длины/размера ответов LLM.
+- **Voice Agent (`agent/`, H3, M8–M10 + H2):**
+  - `agent/sentry_integration.py`: `include_local_variables=False`, расширено маскирование `*secret*`/`*key*`/`*token*`/`authorization`/`headers`/`dsn`/`raw_text`/`instructions`/`greeting_text`.
+  - `agent/dialogue.py`, `agent/session.py`: жёсткий `LLM_MAX_COMPLETION_TOKENS` (250), скользящее окно истории (`VOICE_MAX_HISTORY_MESSAGES=20`), лимит реплик (`VOICE_MAX_TURNS=40`), таймаут тишины (`VOICE_IDLE_TIMEOUT_SECONDS=180`), поддержка `max_duration_sec` из `job.metadata` для `lesson`/`scenario`.
+  - `agent/backend.py`, `agent/agent.py`: `allow_redirects=False` для `X-Internal-Secret`, prod startup sanity checks (`assert_production_config()`).
+  - `agent/Dockerfile`, `agent/requirements.txt`: зафиксирован `python:3.11.11-slim-bookworm`, подняты нижние пороги (`aiohttp>=3.11.16,<4.0` и др.).
+- **Frontend (`frontend/`, M11 + M3):**
+  - `frontend/nuxt.config.ts`, `frontend/server/plugins/csp.ts`: добавлены HSTS (prod) и строгий CSP без `'unsafe-inline'` в `script-src` с per-response SHA-256 хэшированием inline-скриптов Nuxt (`importmap`, `window.__NUXT__`, theme bootstrap).
+  - `frontend/app/pages/settings/account.vue`, `useAuth.ts`, `documents.ts`, `strings.ts`, `types/graphql.ts`: добавлено поле текущего пароля при смене email и перегенерированы GraphQL-типы.
+- **Infra, Docker и CI/CD (H4, H1-выравнивание, M11–M18):**
+  - `infra/terraform/livekit.tf`, `secrets.tf`, `infra/livekit/user-data.sh`: `LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` вынесены в отдельный секрет Secrets Manager, `hop_limit = 1`, `umask 077`.
+  - `infra/terraform/ecs.tf`, `secrets.tf`, `elasticache.tf`, `docker-compose.prod.yml`: разделены ECS Task Roles (`ecs_laravel_task_role` vs `ecs_minimal_task_role`), изолированы секреты по ролям (в т.ч. `reverb`), добавлен `auth_token` / `--requirepass` для Redis, `LIGHTHOUSE_QUERY_CACHE_ENABLE=false`, `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/rds-global-bundle.pem`, `capabilities.drop = ["ALL"]`.
+  - `backend/Dockerfile`, `backend/docker/nginx.conf`, `supervisord.conf`, `docker/Caddyfile`: добавлен RDS `global-bundle.pem`, security headers в nginx, `?Content-Security-Policy` в Caddy, запуск `api` контейнера от непривилегированного `www-data`.
+  - `.github/workflows/ci.yml`, `cd.yml`, `scripts/deploy-livekit.sh`: минимальные `permissions`, `composer audit --locked` / `npm audit --omit=dev` в CI, деплой LiveKit через `--method ssm` и `StrictHostKeyChecking=yes` для SSH.
 
 ## Проверено
 
-- **Backend:**
-  - `cd backend && ./vendor/bin/pint --test` — passed.
-  - `cd backend && php artisan migrate:fresh --env=testing --force` (26 миграций) — passed.
-  - `CodegenEnumsTest.php` (1/1, 47 assertions) + `VoiceInterviewAndCalibrationTest.php` (5/6, 48 assertions; единственный сбой на хосте — PHP 8.6.0 `E_DEPRECATED` в `ArraySessionHandler::validateId()`, в контейнере `coach_api` dev-зависимости не ставятся из-за `--no-dev`).
-- **Agent:**
-  - `cd agent && python3 -m unittest discover -s . -p "test_*.py"` — `Ran 139 tests — OK (skipped=16)` (без `livekit-agents` на хосте).
-  - Все 26 `test_*` функций в `agent/test_prompts.py` — passed.
-- **Frontend:**
-  - `cd frontend && npm run codegen`, `npm run typecheck` и `npm run build` — passed.
-- **Docker:**
-  - `docker compose --profile full build api web voice-agent` и `up -d` — все 10 контейнеров `healthy`, `migrate:status` подтверждает 26/26 `Ran`, `lighthouse:clear-cache` выполнен.
+- **Backend:** `./vendor/bin/pint --test` — PASS; `php artisan lighthouse:validate-schema` — PASS; `php artisan test tests/Unit/GraphQL tests/Feature/Observability/SentryConfigurationTest.php tests/Feature/Assessments/DeepSeekCefrAssessorTest.php --compact` — PASS (33 tests, 188 assertions); проверка `ProductionSanityCheck` в `APP_ENV=production` для `reverb:start --help` и `schedule:work --help` с изолированными секретами — PASS.
+- **Frontend:** `npm run codegen`, `npm run typecheck` (2142ms), `npm run build` — PASS; `git diff` подтвердил 0 захардкоженных японских строк вне `strings.ts`.
+- **Voice Agent:** `python3 -m unittest discover -s . -p "test_*.py"` — PASS (154 tests, 16 host skips).
+- **Infra:** `bash -n infra/livekit/user-data.sh scripts/deploy-livekit.sh` — PASS; проверка YAML (`ci.yml`, `cd.yml`, `docker-compose.prod.yml`) и структурная проверка `infra/terraform/*.tf` — PASS.
 
 ## Дальше
 
-1. Проверить живой пользовательский сценарий `/level` (интервью с LiveKit-агентом и быстрый старт) и авто-калибровку на `/` против локального `docker compose --profile full`.
-2. Дождаться прогона CI (`ci.yml`) на PHP 8.4/8.5 + `phpredis` для подтверждения полного `php artisan test --compact`.
+1. Запустить OrbStack/Docker, прогнать полный `cd backend && php artisan test --compact` (включая DB-тесты `VoiceAllowanceTest`, `StartVoiceSessionTest`, `AuthGraphQLTest`, `DeleteAccountTest`, `GraphQLSecurityHardeningTest`, `AssessmentGraphQLTest`, `CustomScenarioGraphQLTest`, `DeepSeekGoalReviewerTest`, `DeepSeekMistakeAnalyzerTest`) и `./scripts/verify-images.sh` (проверить сборку и запуск нерутового `ai-language-coach/api` и `ai-language-coach/agent`).
+2. Прогнать `cd backend && composer audit --locked`, `cd frontend && npm audit --omit=dev`, `terraform fmt -check && terraform validate` (в окружении с сетью и установленным Terraform CLI), а также запинить commit SHA экшенов в `.github/workflows/*.yml` (отмечены `# TODO: pin to commit SHA`).
+3. Сделать коммит изменений и прогнать CI (`ci.yml`).
 
 ## Открытые вопросы
 
-- Не проверялись вживую внешний Stripe checkout, Resend и раскатка Terraform на реальном AWS-аккаунте.
+- Внешние Stripe checkout, Resend с верифицированным доменом и раскатка Terraform на реальном AWS-аккаунте (включая включение S3+DynamoDB remote state в `infra/terraform/backend.tf`) ещё не выполнялись.
 
 ## Блокировано
 
-Ничего.
+- Полный прогон MySQL-тестов бэкенда, пересборка Docker-образов и онлайн `composer audit` / `npm audit` / `terraform validate` ограничены отсутствием Docker/MySQL, Terraform CLI и сетевого доступа в текущей среде.
 
 ## Прошлая сессия
 
-- 2026-11-20 — `review-packages-1-4`: закрыты 4 пакета правки по код-ревью (биллинг/paywall, стабильность и безопасность бэкенда, агент и фронтенд WebRTC/Закон #4, Docker/Terraform/CI).
-- 2026-11-18 — голос восстановлен: Deepgram Aura вместо Cartesia, free-план 30 минут/мес, телеметрия TTS.
-- 2026-11-17 — подтверждение email, сброс пароля, Resend.
+- 2026-12-07 — `email-verification-gating`: гейтинг голосовых сессий и Stripe checkout по подтверждённому email (`EMAIL_VERIFICATION_REQUIRED`, `EmailVerificationGate.vue`).
+- 2026-12-02 — `email-verification-password-reset-polish`: локализованный японский шаблон писем Kirie (`email.blade.php`), `PasswordChangedNotification`, проброс Resend в `docker-compose.yml`.
+- 2026-12-02 — `adaptive-voice-assessment`: адаптивное 2-минутное голосовое интервью, быстрый старт и авто-калибровка уровня.

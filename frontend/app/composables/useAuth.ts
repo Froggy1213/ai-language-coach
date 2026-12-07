@@ -108,9 +108,17 @@ export function useAuth() {
     await clearSession()
   }
 
-  async function updateProfile(name: string, email: string): Promise<CurrentUser | null> {
+  async function updateProfile(
+    name: string,
+    email: string,
+    currentPassword?: string,
+  ): Promise<CurrentUser | null> {
     const { error } = await $urql
-      .mutation(UPDATE_PROFILE_MUTATION, { name, email })
+      .mutation(UPDATE_PROFILE_MUTATION, {
+        name,
+        email,
+        ...(currentPassword !== undefined ? { currentPassword } : {}),
+      })
       .toPromise()
 
     if (error) {

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Scenarios\ScenarioDrafter;
 use App\Scenarios\ScenarioRegister;
 use GraphQL\Error\Error;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Throwable;
@@ -24,6 +25,13 @@ final class DraftCustomScenario
     {
         $user = $context->user();
         assert($user instanceof User);
+
+        if (! $user->hasVerifiedEmail()) {
+            throw new Error(
+                'Email verification is required before drafting a custom scenario.',
+                extensions: ['code' => 'EMAIL_VERIFICATION_REQUIRED'],
+            );
+        }
 
         $prompt = trim($args['prompt']);
         $registerValue = trim((string) ($args['register'] ?? ''));
@@ -51,6 +59,23 @@ final class DraftCustomScenario
                 throw new Error(
                     'This scenario does not exist.',
                     extensions: ['code' => 'SCENARIO_NOT_FOUND'],
+                );
+            }
+        }
+
+        $dailyLimit = (int) config('voice.daily_scenario_draft_limit', 20);
+        if ($dailyLimit > 0) {
+            $now = Date::now('UTC');
+            $key = sprintf('quota:scenario_draft:%d:%s', $user->getKey(), $now->format('Y-m-d'));
+            $ttlSeconds = max(1, (int) $now->diffInSeconds($now->copy()->endOfDay()) + 1);
+
+            Cache::add($key, 0, $ttlSeconds);
+            $count = (int) Cache::increment($key);
+
+            if ($count > $dailyLimit) {
+                throw new Error(
+                    "Daily scenario draft limit reached ({$dailyLimit} per day). Please try again tomorrow.",
+                    extensions: ['code' => 'SCENARIO_DRAFT_DAILY_LIMIT_REACHED'],
                 );
             }
         }

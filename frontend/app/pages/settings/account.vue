@@ -18,17 +18,46 @@ import { graphQLErrorMessageFor } from '~/utils/graphql-error'
  * State is shared through `useAuth`; the route guard resolves it before mount and
  * `updateProfile` refreshes it, so this page owns only the form's local state.
  */
+const RESEND_COOLDOWN_SECONDS = 60
+
 const { user, updateProfile, updatePassword, sendEmailVerification } = useAuth()
 useHashScroll()
 
 const profileName = ref('')
 const profileEmail = ref('')
+const profileCurrentPassword = ref('')
 const profileSaving = ref(false)
 const profileError = ref<string | null>(null)
 const profileSuccess = ref<string | null>(null)
 const verificationSending = ref(false)
 const verificationSent = ref(false)
 const verificationError = ref<string | null>(null)
+const verificationCooldownSeconds = ref(0)
+let verificationCooldownTimer: ReturnType<typeof setInterval> | null = null
+
+function clearVerificationCooldownTimer(): void {
+  if (verificationCooldownTimer !== null) {
+    clearInterval(verificationCooldownTimer)
+    verificationCooldownTimer = null
+  }
+}
+
+function startVerificationCooldown(): void {
+  clearVerificationCooldownTimer()
+  verificationCooldownSeconds.value = RESEND_COOLDOWN_SECONDS
+  verificationCooldownTimer = setInterval(() => {
+    if (verificationCooldownSeconds.value <= 1) {
+      verificationCooldownSeconds.value = 0
+      clearVerificationCooldownTimer()
+      return
+    }
+    verificationCooldownSeconds.value -= 1
+  }, 1000)
+}
+
+onUnmounted(() => {
+  clearVerificationCooldownTimer()
+})
 
 watch(
   user,
@@ -47,8 +76,23 @@ watch(
   () => {
     verificationSent.value = false
     verificationError.value = null
+    verificationCooldownSeconds.value = 0
+    clearVerificationCooldownTimer()
   },
 )
+
+const profileEmailChanged = computed(() => {
+  if (!user.value) {
+    return false
+  }
+  return profileEmail.value.trim().toLowerCase() !== user.value.email.toLowerCase()
+})
+
+watch(profileEmailChanged, (changed) => {
+  if (!changed) {
+    profileCurrentPassword.value = ''
+  }
+})
 
 const profileDirty = computed(() => {
   if (!user.value) {
@@ -74,7 +118,12 @@ async function handleProfileSave(): Promise<void> {
     return
   }
 
-  const emailChanged = trimmedEmail !== user.value?.email
+  const emailChanged = profileEmailChanged.value
+  if (emailChanged && !profileCurrentPassword.value) {
+    profileError.value = copy.emailChangePasswordRequired
+    return
+  }
+
   profileSaving.value = true
   profileError.value = null
   profileSuccess.value = null
@@ -84,8 +133,13 @@ async function handleProfileSave(): Promise<void> {
   }
 
   try {
-    await updateProfile(trimmedName, trimmedEmail)
-    profileSuccess.value = copy.profileSaved
+    await updateProfile(
+      trimmedName,
+      trimmedEmail,
+      emailChanged ? profileCurrentPassword.value : undefined,
+    )
+    profileCurrentPassword.value = ''
+    profileSuccess.value = emailChanged ? copy.profileSavedWithVerification : copy.profileSaved
   } catch (failure) {
     profileError.value = graphQLErrorMessageFor(failure as CombinedError, {
       fallback: copy.profileError,
@@ -96,6 +150,10 @@ async function handleProfileSave(): Promise<void> {
 }
 
 async function handleResendVerification(): Promise<void> {
+  if (verificationSending.value || verificationCooldownSeconds.value > 0) {
+    return
+  }
+
   verificationSending.value = true
   verificationError.value = null
   verificationSent.value = false
@@ -103,6 +161,7 @@ async function handleResendVerification(): Promise<void> {
   try {
     await sendEmailVerification()
     verificationSent.value = true
+    startVerificationCooldown()
   } catch (failure) {
     verificationError.value = graphQLErrorMessageFor(failure as CombinedError, {
       fallback: copy.verificationSendError,
@@ -177,6 +236,22 @@ async function handlePasswordUpdate(): Promise<void> {
           >
         </UiField>
 
+        <UiField
+          v-if="profileEmailChanged"
+          :label="copy.currentPassword"
+          :hint="copy.emailChangePasswordHint"
+        >
+          <input
+            v-model="profileCurrentPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            :placeholder="copy.currentPasswordPlaceholder"
+            class="field-input"
+            data-testid="settings-profile-current-password"
+          >
+        </UiField>
+
         <div class="flex flex-wrap items-center justify-between gap-3">
           <span
             v-if="user.emailVerifiedAt"
@@ -201,10 +276,19 @@ async function handlePasswordUpdate(): Promise<void> {
             variant="quiet"
             size="sm"
             :loading="verificationSending"
+            :disabled="verificationCooldownSeconds > 0"
             data-testid="settings-resend-verification"
             @click="handleResendVerification"
           >
-            {{ verificationSending ? copy.resendingVerification : copy.resendVerification }}
+            <template v-if="verificationSending">
+              {{ copy.resendingVerification }}
+            </template>
+            <template v-else-if="verificationCooldownSeconds > 0">
+              {{ copy.resendCooldown(verificationCooldownSeconds) }}
+            </template>
+            <template v-else>
+              {{ copy.resendVerification }}
+            </template>
           </UiButton>
         </div>
 
@@ -218,7 +302,7 @@ async function handlePasswordUpdate(): Promise<void> {
           type="submit"
           variant="primary"
           :loading="profileSaving"
-          :disabled="!profileDirty || !profileName.trim() || !profileEmail.trim()"
+          :disabled="!profileDirty || !profileName.trim() || !profileEmail.trim() || (profileEmailChanged && !profileCurrentPassword)"
           data-testid="settings-profile-submit"
         >
           {{ profileSaving ? copy.savingProfile : copy.saveProfile }}

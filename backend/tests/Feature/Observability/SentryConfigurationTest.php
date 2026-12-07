@@ -14,6 +14,7 @@ use Sentry\State\HubInterface;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
+use Sentry\UserDataBag;
 use Tests\TestCase;
 
 /**
@@ -248,5 +249,67 @@ class SentryConfigurationTest extends TestCase
         $this->assertStringContainsString('"newPassword":"[REDACTED]"', $requestData);
         $this->assertStringContainsString('"token":"[REDACTED]"', $requestData);
         $this->assertStringContainsString('"signature":"[REDACTED]"', $requestData);
+    }
+
+    public function test_scrubber_redacts_tags_user_pii_new_credential_keys_and_json_arrays_and_objects(): void
+    {
+        $event = Event::createEvent();
+        $event->setTags([
+            'environment_role' => 'worker',
+            'api_key' => 'sk-live-secret',
+            'Set-Cookie' => 'session=abc123',
+            'X-XSRF-TOKEN' => 'xsrf-token-val',
+            'X-CSRF-TOKEN' => 'csrf-token-val',
+            'note' => 'Payload {"access_token":"tok-1","client_secret":"cs-2","stripe_secret":"sk_live_3"}',
+        ]);
+        $user = new UserDataBag('42', 'learner@example.com', '203.0.113.10', 'learner_name');
+        $user->setMetadata('dialogue', 'Private user metadata dialogue');
+        $user->setMetadata('plan', 'entry');
+        $event->setUser($user);
+        $event->setExtra([
+            'dialogue' => [['speaker' => 'learner', 'text' => 'Private dialogue turn']],
+            'set-cookie' => 'laravel_session=xyz',
+            'x-xsrf-token' => 'xsrf-123',
+            'x-csrf-token' => 'csrf-456',
+            'api_key' => 'key-789',
+            'access_token' => 'access-123',
+            'client_secret' => 'client-456',
+            'stripe_secret' => 'sk_live_789',
+        ]);
+        $event->setMessage(
+            'Error: {"transcript":[{"turn_id":"t1","text":"I went to Paris"},{"turn_id":"t2","text":"It was \\"great\\""}],"dialogue":{"turns":[{"text":"Secret speech"}]},"session_id":7}'
+        );
+
+        $scrubbed = SentryEventScrubber::scrubEvent($event);
+        $this->assertNotNull($scrubbed);
+
+        $tags = $scrubbed->getTags();
+        $this->assertSame('worker', $tags['environment_role']);
+        $this->assertSame(SentryEventScrubber::REDACTED, $tags['api_key']);
+        $this->assertSame(SentryEventScrubber::REDACTED, $tags['Set-Cookie']);
+        $this->assertSame(SentryEventScrubber::REDACTED, $tags['X-XSRF-TOKEN']);
+        $this->assertSame(SentryEventScrubber::REDACTED, $tags['X-CSRF-TOKEN']);
+        $this->assertStringNotContainsString('tok-1', $tags['note']);
+        $this->assertStringNotContainsString('cs-2', $tags['note']);
+        $this->assertStringNotContainsString('sk_live_3', $tags['note']);
+
+        $scrubbedUser = $scrubbed->getUser();
+        $this->assertInstanceOf(UserDataBag::class, $scrubbedUser);
+        $this->assertSame('42', $scrubbedUser->getId());
+        $this->assertNull($scrubbedUser->getEmail());
+        $this->assertNull($scrubbedUser->getIpAddress());
+        $this->assertNull($scrubbedUser->getUsername());
+        $this->assertSame(SentryEventScrubber::REDACTED, $scrubbedUser->getMetadata()['dialogue']);
+        $this->assertSame('entry', $scrubbedUser->getMetadata()['plan']);
+
+        $extra = $scrubbed->getExtra();
+        foreach (['dialogue', 'set-cookie', 'x-xsrf-token', 'x-csrf-token', 'api_key', 'access_token', 'client_secret', 'stripe_secret'] as $key) {
+            $this->assertSame(SentryEventScrubber::REDACTED, $extra[$key]);
+        }
+
+        $message = (string) $scrubbed->getMessage();
+        $this->assertStringNotContainsString('I went to Paris', $message);
+        $this->assertStringNotContainsString('Secret speech', $message);
+        $this->assertSame('Error: {"transcript":"[REDACTED]","dialogue":"[REDACTED]","session_id":7}', $message);
     }
 }

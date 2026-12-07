@@ -8,14 +8,46 @@ import { app, forgotPassword as copy } from '~/constants/strings'
  * Always shows the same neutral confirmation notice regardless of whether the
  * email is registered, matching the backend's non-enumerable behaviour.
  */
+const RESEND_COOLDOWN_SECONDS = 60
+
 const { forgotPassword } = useAuth()
 
 const email = ref('')
 const pending = ref(false)
 const sent = ref(false)
 const error = ref<string | null>(null)
+const cooldownSeconds = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+
+function clearCooldownTimer(): void {
+  if (cooldownTimer !== null) {
+    clearInterval(cooldownTimer)
+    cooldownTimer = null
+  }
+}
+
+function startCooldown(): void {
+  clearCooldownTimer()
+  cooldownSeconds.value = RESEND_COOLDOWN_SECONDS
+  cooldownTimer = setInterval(() => {
+    if (cooldownSeconds.value <= 1) {
+      cooldownSeconds.value = 0
+      clearCooldownTimer()
+      return
+    }
+    cooldownSeconds.value -= 1
+  }, 1000)
+}
+
+onUnmounted(() => {
+  clearCooldownTimer()
+})
 
 async function submit(): Promise<void> {
+  if (pending.value || cooldownSeconds.value > 0) {
+    return
+  }
+
   const trimmedEmail = email.value.trim()
   if (!trimmedEmail) {
     return
@@ -28,6 +60,7 @@ async function submit(): Promise<void> {
   try {
     await forgotPassword(trimmedEmail)
     sent.value = true
+    startCooldown()
   } catch (failure) {
     error.value = graphQLErrorMessageFor(failure as CombinedError, { fallback: copy.error })
   } finally {
@@ -61,10 +94,30 @@ async function submit(): Promise<void> {
       </UiField>
 
       <UiNotice v-if="error" :message="error" />
-      <UiNotice v-else-if="sent" :message="copy.sentNotice" tone="success" />
+      <div v-else-if="sent" class="space-y-2">
+        <UiNotice :message="copy.sentNotice" tone="success" />
+        <p class="text-[0.8125rem] leading-relaxed text-[var(--ink-muted)]">
+          {{ copy.spamHint }}
+        </p>
+      </div>
 
-      <UiButton type="submit" variant="primary" size="lg" block :loading="pending">
-        {{ pending ? copy.pending : copy.submit }}
+      <UiButton
+        type="submit"
+        variant="primary"
+        size="lg"
+        block
+        :loading="pending"
+        :disabled="cooldownSeconds > 0"
+      >
+        <template v-if="pending">
+          {{ copy.pending }}
+        </template>
+        <template v-else-if="cooldownSeconds > 0">
+          {{ copy.resendCooldown(cooldownSeconds) }}
+        </template>
+        <template v-else>
+          {{ copy.submit }}
+        </template>
       </UiButton>
     </form>
 

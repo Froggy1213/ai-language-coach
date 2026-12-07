@@ -39,7 +39,7 @@ if __package__:  # imported as `agent.session`
         strip_markdown_for_tts,
         strip_markdown_stream,
     )
-    from .settings import _env_float
+    from .settings import _env_float, _env_int
     from .speech import create_stt, create_tts
     from .turn_handling import build_turn_handling
     from .turn_metrics import extract_user_transcript
@@ -68,7 +68,7 @@ else:  # run as a flat script: `python agent.py`, the container layout, the test
         strip_markdown_for_tts,
         strip_markdown_stream,
     )
-    from settings import _env_float
+    from settings import _env_float, _env_int
     from speech import create_stt, create_tts
     from turn_handling import build_turn_handling
     from turn_metrics import extract_user_transcript
@@ -77,6 +77,15 @@ else:  # run as a flat script: `python agent.py`, the container layout, the test
 
 # Maximum voice session duration in seconds (HIGH-04). Defaults to 15 minutes (900 seconds).
 VOICE_MAX_SESSION_SECONDS = _env_float("VOICE_MAX_SESSION_SECONDS", 900.0)
+
+# Maximum learner inactivity duration in seconds before ending a silent session (M8).
+VOICE_IDLE_TIMEOUT_SECONDS = _env_float("VOICE_IDLE_TIMEOUT_SECONDS", 180.0)
+
+# Sliding chat-history window (non-system messages) passed to the LLM per turn (M8).
+VOICE_MAX_HISTORY_MESSAGES = _env_int("VOICE_MAX_HISTORY_MESSAGES", 20)
+
+# Maximum user turns for lesson/scenario sessions before graceful shutdown (M8).
+VOICE_MAX_TURNS = _env_int("VOICE_MAX_TURNS", 40)
 
 # Maximum duration for an adaptive 2-minute placement interview (in seconds).
 ASSESSMENT_MAX_SESSION_SECONDS = _env_float("ASSESSMENT_MAX_SESSION_SECONDS", 150.0)
@@ -192,7 +201,7 @@ def _decode_metadata(ctx) -> Dict[str, Any]:
 
 
 def _resolve_max_session_seconds(metadata: Dict[str, Any]) -> float:
-    """Resolve the session duration cap, using a tight ~2.5-minute cap for assessments."""
+    """Resolve the session duration cap, honoring `max_duration_sec` from job metadata."""
     if metadata.get("kind") == "assessment":
         raw_cap = metadata.get("max_duration_sec")
         if raw_cap is not None:
@@ -203,7 +212,17 @@ def _resolve_max_session_seconds(metadata: Dict[str, Any]) -> float:
             except (TypeError, ValueError):
                 pass
         return _env_float("ASSESSMENT_MAX_SESSION_SECONDS", ASSESSMENT_MAX_SESSION_SECONDS)
-    return _env_float("VOICE_MAX_SESSION_SECONDS", VOICE_MAX_SESSION_SECONDS)
+
+    default_cap = _env_float("VOICE_MAX_SESSION_SECONDS", VOICE_MAX_SESSION_SECONDS)
+    raw_cap = metadata.get("max_duration_sec")
+    if raw_cap is not None:
+        try:
+            parsed = float(raw_cap)
+            if parsed > 0:
+                return max(1.0, min(parsed, default_cap))
+        except (TypeError, ValueError):
+            pass
+    return default_cap
 
 
 def _assessment_max_turns(metadata: Dict[str, Any], default: int = 5) -> int:
@@ -484,15 +503,121 @@ def _register_participant_disconnect(
     return cancel_grace_timer
 
 
-def _build_agent(instructions: str) -> Any:
+class LessonSessionGuard:
+    """Tracks user turns on lesson/scenario sessions to cap runaway conversations (M8)."""
+
+    def __init__(self, max_turns: int):
+        self.max_turns = max(0, int(max_turns))
+        self.user_turns = 0
+        self.should_finish = False
+
+    def record_turn(self, role: Optional[str]) -> bool:
+        """Record a user/assistant turn. Returns True when the turn cap has been reached."""
+        if self.max_turns <= 0 or role not in {"user", "assistant"}:
+            return False
+        if role == "user":
+            self.user_turns += 1
+            return False
+        if self.user_turns >= self.max_turns:
+            self.should_finish = True
+            return True
+        return False
+
+
+class IdleSessionMonitor:
+    """Shuts down a session if the learner stays silent past the inactivity timeout (M8)."""
+
+    def __init__(
+        self,
+        ctx: Any,
+        idle_timeout_seconds: float,
+        session_id: Optional[int],
+        room_name: str,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.ctx = ctx
+        self.idle_timeout_seconds = max(0.0, float(idle_timeout_seconds))
+        self.session_id = session_id
+        self.room_name = room_name
+        self._clock = clock
+        self.last_activity = self._clock()
+
+    def touch(self) -> None:
+        """Record learner activity to reset the inactivity window."""
+        self.last_activity = self._clock()
+
+    async def run(self) -> None:
+        if self.idle_timeout_seconds <= 0:
+            return
+        try:
+            while True:
+                elapsed = self._clock() - self.last_activity
+                remaining = self.idle_timeout_seconds - elapsed
+                if remaining <= 0:
+                    logger.warning(
+                        "Learner inactive for %.1fs (VOICE_IDLE_TIMEOUT_SECONDS). "
+                        "Shutting down session_id=%s, room=%s",
+                        self.idle_timeout_seconds,
+                        self.session_id,
+                        self.room_name,
+                    )
+                    await _shutdown_context(self.ctx, reason="learner_idle_timeout")
+                    return
+                await asyncio.sleep(remaining)
+        except asyncio.CancelledError:
+            pass
+        except Exception as idle_exc:
+            logger.warning("Error during learner idle timeout shutdown: %s", idle_exc)
+
+
+def _truncate_chat_ctx(chat_ctx: Any, max_items: int) -> Any:
+    """Keep system/developer instructions plus at most `max_items` recent conversation items."""
+    if chat_ctx is None or max_items <= 0:
+        return chat_ctx
+
+    if hasattr(chat_ctx, "truncate") and callable(chat_ctx.truncate):
+        target = chat_ctx.copy() if hasattr(chat_ctx, "copy") and callable(chat_ctx.copy) else chat_ctx
+        try:
+            result = target.truncate(max_items=max_items)
+            return result if result is not None else target
+        except Exception as exc:
+            logger.debug("ChatContext.truncate failed; using untruncated context: %s", exc)
+            return chat_ctx
+
+    items = getattr(chat_ctx, "items", None)
+    if isinstance(items, list):
+        system_items = [
+            item for item in items if getattr(item, "role", None) in {"system", "developer"}
+        ]
+        other_items = [
+            item for item in items if getattr(item, "role", None) not in {"system", "developer"}
+        ]
+        if len(other_items) > max_items:
+            chat_ctx.items = system_items + other_items[-max_items:]
+    return chat_ctx
+
+
+def _build_agent(instructions: str, max_history_messages: Optional[int] = None) -> Any:
     """
     Construct the LiveKit `Agent`, wrapping `tts_node` to strip simple Markdown
-    markers before TTS synthesis when `Agent` is a real SDK class.
+    markers before TTS synthesis and `llm_node` to bound chat history growth
+    when `Agent` is a real SDK class.
     """
-    if isinstance(Agent, type) and hasattr(Agent, "tts_node"):
+    resolved_max_history = (
+        int(max_history_messages)
+        if max_history_messages is not None
+        else _env_int("VOICE_MAX_HISTORY_MESSAGES", VOICE_MAX_HISTORY_MESSAGES)
+    )
+    if isinstance(Agent, type) and (hasattr(Agent, "tts_node") or hasattr(Agent, "llm_node")):
         class _MarkdownSanitizingAgent(Agent):  # type: ignore[misc,valid-type]
-            def tts_node(self, text: Any, model_settings: Any) -> Any:
-                return super().tts_node(strip_markdown_stream(text), model_settings)
+            if hasattr(Agent, "tts_node"):
+                def tts_node(self, text: Any, model_settings: Any) -> Any:
+                    return super().tts_node(strip_markdown_stream(text), model_settings)
+
+            if hasattr(Agent, "llm_node"):
+                def llm_node(self, chat_ctx: Any, tools: Any, model_settings: Any) -> Any:
+                    bounded_ctx = _truncate_chat_ctx(chat_ctx, resolved_max_history)
+                    return super().llm_node(bounded_ctx, tools, model_settings)
 
         return _MarkdownSanitizingAgent(instructions=instructions)
     return Agent(instructions=instructions)
@@ -645,6 +770,7 @@ async def entrypoint(ctx: JobContext):
 
         # 4. Run session
         duration_task: Optional[asyncio.Task] = None
+        idle_task: Optional[asyncio.Task] = None
         completion_task: Optional[asyncio.Task] = None
         assessment_ctrl: Optional[AssessmentSessionController] = (
             AssessmentSessionController(
@@ -653,6 +779,18 @@ async def entrypoint(ctx: JobContext):
             )
             if kind == "assessment"
             else None
+        )
+        lesson_guard: Optional[LessonSessionGuard] = (
+            LessonSessionGuard(max_turns=_env_int("VOICE_MAX_TURNS", VOICE_MAX_TURNS))
+            if kind != "assessment"
+            else None
+        )
+        idle_timeout_seconds = _env_float("VOICE_IDLE_TIMEOUT_SECONDS", VOICE_IDLE_TIMEOUT_SECONDS)
+        idle_monitor = IdleSessionMonitor(
+            ctx=ctx,
+            idle_timeout_seconds=idle_timeout_seconds,
+            session_id=session_id,
+            room_name=room_name,
         )
         try:
             max_session_seconds = _resolve_max_session_seconds(metadata)
@@ -675,6 +813,53 @@ async def entrypoint(ctx: JobContext):
                 )
                 _subscribe_turn_metrics(session, tracker)
 
+                if hasattr(session, "on"):
+                    def _on_activity_event(item_or_event: Any) -> None:
+                        if extract_user_transcript(item_or_event):
+                            idle_monitor.touch()
+
+                    for event_name in ("user_input_transcribed", "user_speech_committed"):
+                        session.on(event_name)(_on_activity_event)
+
+                    async def _finish_on_max_turns() -> None:
+                        grace = _env_float(
+                            "ASSESSMENT_COMPLETION_GRACE_SECONDS",
+                            ASSESSMENT_COMPLETION_GRACE_SECONDS,
+                        )
+                        if grace > 0:
+                            await asyncio.sleep(grace)
+                        try:
+                            await tracker.drain(timeout=TURN_DRAIN_TIMEOUT_SECONDS)
+                        except Exception as exc:
+                            logger.warning("Could not flush pending turn metrics: %s", exc)
+                            tracker.close()
+                        logger.info(
+                            "Maximum voice session turns reached (%d). Shutting down session_id=%s, room=%s",
+                            lesson_guard.max_turns if lesson_guard else 0,
+                            session_id,
+                            room_name,
+                        )
+                        await _shutdown_context(ctx, reason="max_turns_reached")
+
+                    @session.on("conversation_item_added")
+                    def _on_conversation_item(ev: Any) -> None:
+                        nonlocal completion_task
+                        role, text = _extract_conversation_item(ev)
+                        if not role or not text:
+                            return
+                        if role == "user":
+                            idle_monitor.touch()
+                        if assessment_ctrl is not None:
+                            if assessment_ctrl.record_turn(role, text) and (
+                                completion_task is None or completion_task.done()
+                            ):
+                                completion_task = asyncio.create_task(_finish_assessment_after_playout())
+                        elif lesson_guard is not None:
+                            if lesson_guard.record_turn(role) and (
+                                completion_task is None or completion_task.done()
+                            ):
+                                completion_task = asyncio.create_task(_finish_on_max_turns())
+
                 if assessment_ctrl is not None and hasattr(session, "on"):
                     async def _finish_assessment_after_playout() -> None:
                         grace = _env_float(
@@ -691,20 +876,11 @@ async def entrypoint(ctx: JobContext):
                         await assessment_ctrl.report_completion_once(reason="assessment_completed")
                         await _shutdown_context(ctx, reason="assessment_completed")
 
-                    @session.on("conversation_item_added")
-                    def _on_assessment_item(ev: Any) -> None:
-                        nonlocal completion_task
-                        role, text = _extract_conversation_item(ev)
-                        if not role or not text:
-                            return
-                        if assessment_ctrl.record_turn(role, text) and (
-                            completion_task is None or completion_task.done()
-                        ):
-                            completion_task = asyncio.create_task(_finish_assessment_after_playout())
-
                 async def _cleanup_tracker() -> None:
                     if duration_task and not duration_task.done():
                         duration_task.cancel()
+                    if idle_task and not idle_task.done() and idle_task is not asyncio.current_task():
+                        idle_task.cancel()
                     if completion_task and not completion_task.done() and completion_task is not asyncio.current_task():
                         completion_task.cancel()
                     cancel_disconnect_grace()
@@ -729,6 +905,8 @@ async def entrypoint(ctx: JobContext):
                 duration_task = asyncio.create_task(
                     _enforce_max_duration(ctx, max_session_seconds, session_id, room_name)
                 )
+                if idle_timeout_seconds > 0:
+                    idle_task = asyncio.create_task(idle_monitor.run())
 
                 await _wait_for_learner(ctx)
 
@@ -741,6 +919,7 @@ async def entrypoint(ctx: JobContext):
                     await session.say(greeting_text, allow_interruptions=True)
                 finally:
                     tracker.set_greeting_active(False)
+                    idle_monitor.touch()
             else:
                 logger.info("Using LiveKit VoicePipelineAgent interface")
                 pipeline_agent = VoicePipelineAgent(
@@ -753,6 +932,8 @@ async def entrypoint(ctx: JobContext):
                 async def _cleanup_pipeline() -> None:
                     if duration_task and not duration_task.done():
                         duration_task.cancel()
+                    if idle_task and not idle_task.done() and idle_task is not asyncio.current_task():
+                        idle_task.cancel()
                     cancel_disconnect_grace()
                     await close_http_session()
 
@@ -763,16 +944,21 @@ async def entrypoint(ctx: JobContext):
                 duration_task = asyncio.create_task(
                     _enforce_max_duration(ctx, max_session_seconds, session_id, room_name)
                 )
+                if idle_timeout_seconds > 0:
+                    idle_task = asyncio.create_task(idle_monitor.run())
 
                 await _wait_for_learner(ctx)
                 await pipeline_agent.say(
                     strip_markdown_for_tts(build_greeting(metadata)),
                     allow_interruptions=True,
                 )
+                idle_monitor.touch()
 
         except Exception as exc:
             if duration_task and not duration_task.done():
                 duration_task.cancel()
+            if idle_task and not idle_task.done():
+                idle_task.cancel()
             cancel_disconnect_grace()
             await _handle_session_error(
                 exc, "agent_error", "Runtime error in voice agent session: %s", exc, exc_info=True
@@ -795,8 +981,14 @@ __all__ = [
     "ASSESSMENT_COMPLETION_GRACE_SECONDS",
     "ASSESSMENT_MAX_SESSION_SECONDS",
     "AssessmentSessionController",
+    "IdleSessionMonitor",
+    "LessonSessionGuard",
     "PARTICIPANT_DISCONNECT_GRACE_SECONDS",
+    "VOICE_IDLE_TIMEOUT_SECONDS",
+    "VOICE_MAX_HISTORY_MESSAGES",
     "VOICE_MAX_SESSION_SECONDS",
+    "VOICE_MAX_TURNS",
+    "_truncate_chat_ctx",
     "_wait_for_learner",
     "entrypoint",
     "prewarm",

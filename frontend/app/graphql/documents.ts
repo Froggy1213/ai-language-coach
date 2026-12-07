@@ -88,8 +88,8 @@ export const LOGOUT_MUTATION = /* GraphQL */ `
 
 
 export const UPDATE_PROFILE_MUTATION = /* GraphQL */ `
-  mutation UpdateProfile($name: String!, $email: String!) {
-    updateProfile(name: $name, email: $email) {
+  mutation UpdateProfile($name: String!, $email: String!, $currentPassword: String) {
+    updateProfile(name: $name, email: $email, currentPassword: $currentPassword) {
       id
       name
       email

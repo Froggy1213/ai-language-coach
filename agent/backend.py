@@ -150,6 +150,7 @@ async def _post_internal(
         json=payload,
         headers=headers,
         timeout=aiohttp.ClientTimeout(total=5),
+        allow_redirects=False,
     ) as response:
         status = response.status
         text = ""

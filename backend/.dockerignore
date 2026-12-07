@@ -18,7 +18,7 @@
 # Dependencies — installed inside the build stages, never copied from the host.
 # Without these two lines the context would carry hundreds of MB.
 node_modules
-vendor
+/vendor
 
 # Build output — produced inside the build stages (npm run build, composer).
 public/build

@@ -20,6 +20,7 @@ import type { LatestAssessment } from '~/types/view-models'
  * unreachable.
  */
 const { user, refresh } = useAuth()
+const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
 const { submit, onReady } = useAssessment()
 const {
   giveConsent,
@@ -173,6 +174,10 @@ async function subscribeForAssessment(priorAssessmentId: string | null): Promise
 }
 
 async function startInterview(): Promise<void> {
+  if (emailUnverified.value) {
+    return
+  }
+
   if (!user.value?.voiceConsentAt) {
     stage.value = 'consent'
     return
@@ -619,7 +624,9 @@ const activeStep = computed(() => {
 
     <!-- 2. Ready: primary 2-min adaptive interview + secondary fast-start. -->
     <div v-else-if="stage === 'ready'" class="space-y-6">
-      <article class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <EmailVerificationGate v-if="emailUnverified" context="voice" />
+
+      <article v-else class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
         <div class="space-y-2">
           <h2 class="text-[1.0625rem] font-medium">{{ copy.interviewTitle }}</h2>
           <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.interviewBody }}</p>
@@ -685,7 +692,9 @@ const activeStep = computed(() => {
 
     <!-- 2a. Live 2-minute adaptive voice interview. -->
     <div v-else-if="stage === 'interview'" class="space-y-6">
-      <div class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <EmailVerificationGate v-if="emailUnverified" context="voice" />
+
+      <div v-else class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
         <p class="mb-4 text-center text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
         <ConversationStage
           :state="orbState"

@@ -33,6 +33,13 @@ final class CreateCheckoutSession
         $user = $context->user();
         assert($user instanceof User);
 
+        if (! $user->hasVerifiedEmail()) {
+            throw new Error(
+                'Email verification is required before starting checkout.',
+                extensions: ['code' => 'EMAIL_VERIFICATION_REQUIRED'],
+            );
+        }
+
         $interval = $args['interval'] instanceof BillingInterval
             ? $args['interval']
             : BillingInterval::from((string) $args['interval']);

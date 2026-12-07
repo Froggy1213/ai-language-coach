@@ -4,8 +4,10 @@ namespace App\Privacy;
 
 use App\Billing\StripeGateway;
 use App\Billing\SubscriptionCancellationFailed;
+use App\Enums\VoiceSessionStatus;
 use App\Models\User;
 use App\Models\VoiceSession;
+use App\Voice\LiveKitApi;
 use Aws\S3\S3Client;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ final class AccountDeletionService
         private readonly S3Client $s3Client,
         private readonly StripeGateway $stripe,
         private readonly ?SchemaBuilder $schemaBuilder = null,
+        private readonly ?LiveKitApi $liveKitApi = null,
     ) {}
 
     /**
@@ -36,12 +39,37 @@ final class AccountDeletionService
         // reconcile against.
         $this->cancelSubscriptions($user);
 
+        // Collect any active/pending LiveKit rooms before removing voice_sessions
+        // so we can terminate them best-effort after the transaction commits.
+        /** @var list<string> $activeRoomNames */
+        $activeRoomNames = $user->voiceSessions()
+            ->whereIn('status', [VoiceSessionStatus::Pending, VoiceSessionStatus::Active])
+            ->whereNotNull('room_name')
+            ->pluck('room_name')
+            ->filter(static fn (mixed $name): bool => is_string($name) && $name !== '')
+            ->values()
+            ->all();
+
+        $userEmail = $user->email;
+
         // 1. Inside a transaction, first clear the user's Lighthouse subscription
-        //    subscribers, then delete the user row. README decision 19 explains why:
-        //    a surviving subscriber for a deleted user causes ModelNotFoundException
-        //    on the next broadcast, which takes the entire push down.
-        DB::transaction(function () use ($user, $userId): void {
+        //    subscribers, revoke tokens/sessions/reset tokens, then delete the user row.
+        //    README decision 19 explains why: a surviving subscriber for a deleted user
+        //    causes ModelNotFoundException on the next broadcast, which takes the entire push down.
+        DB::transaction(function () use ($user, $userId, $userEmail): void {
             $this->clearSubscribersForUser($user, (string) $userId);
+
+            $user->tokens()->delete();
+
+            DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
+                ->where('email', $userEmail)
+                ->delete();
+
+            if (config('session.driver') === 'database') {
+                DB::table('sessions')
+                    ->where('user_id', $userId)
+                    ->delete();
+            }
 
             // MySQL foreign key order: voice_sessions references lesson_cards(id) without cascade,
             // while lesson_cards cascades from roadmaps(id), which cascades from users(id).
@@ -59,7 +87,10 @@ final class AccountDeletionService
         // 2. Clear session and tokens for the user in HTTP contexts.
         $this->terminateAuthSession($userId);
 
-        // 3. Delete user's assessment audio objects from S3.
+        // 3. Best-effort close any active/pending LiveKit rooms.
+        $this->deleteActiveLiveKitRooms($activeRoomNames);
+
+        // 4. Delete user's assessment audio objects from S3.
         $this->deleteUserAudioObjects((string) $userId);
     }
 
@@ -193,6 +224,27 @@ final class AccountDeletionService
             }
         } catch (Throwable $exception) {
             report($exception);
+        }
+    }
+
+    /**
+     * Best-effort closes any LiveKit rooms that were still pending or active
+     * when the account was deleted.
+     *
+     * @param  list<string>  $roomNames
+     */
+    private function deleteActiveLiveKitRooms(array $roomNames): void
+    {
+        if ($this->liveKitApi === null || $roomNames === []) {
+            return;
+        }
+
+        foreach ($roomNames as $roomName) {
+            try {
+                $this->liveKitApi->deleteRoom($roomName);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
     }
 

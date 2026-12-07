@@ -116,6 +116,7 @@ class TestSentryInitialization(unittest.TestCase):
                 release="agent-v1.0.4",
                 traces_sample_rate=0.15,
                 send_default_pii=False,
+                include_local_variables=False,
                 before_send=scrub_event,
             )
 
@@ -142,6 +143,7 @@ class TestSentryInitialization(unittest.TestCase):
                 release=None,
                 traces_sample_rate=0.0,
                 send_default_pii=False,
+                include_local_variables=False,
                 before_send=scrub_event,
             )
 
@@ -347,6 +349,54 @@ class TestBeforeSendScrubber(unittest.TestCase):
         self.assertNotIn("secret speech", scrubbed["log_line"])
         self.assertIn(REDACTED_SENTINEL, scrubbed["log_line"])
         self.assertIn('"stt_final_ms": 250.0', scrubbed["log_line"])
+
+    def test_scrubber_redacts_secrets_headers_and_prompt_keys(self):
+        payload = {
+            "authorization": "Bearer super-secret-jwt",
+            "headers": {"X-Internal-Secret": "s3cr3t"},
+            "dsn": "https://key@o1.ingest.sentry.io/1",
+            "sentry_dsn": "https://key@o1.ingest.sentry.io/2",
+            "raw_text": "Learner raw speech",
+            "instructions": "System prompt instructions",
+            "greeting_text": "Hello learner!",
+            "voice_internal_secret": "82cba8627ffb6407e152a3baa17f586b85f213cacb9b55b9",
+            "livekit_api_secret": "99fed3cd67e98cae5fa57a9aec3818d317f5e8a54f67c87e",
+            "X-Internal-Secret": "header-secret",
+            "api_key": "sk-12345",
+            "OPENAI_API_KEY": "sk-openai",
+            "access_token": "tok-abc",
+            "room_token": "jwt-xyz",
+            # Telemetry token-timing metrics must remain intact
+            "llm_first_token": 180.0,
+            "llm_first_token_ms": 180.0,
+        }
+
+        scrubbed = scrub_event(payload)
+
+        for key in (
+            "authorization",
+            "headers",
+            "dsn",
+            "sentry_dsn",
+            "raw_text",
+            "instructions",
+            "greeting_text",
+            "voice_internal_secret",
+            "livekit_api_secret",
+            "X-Internal-Secret",
+            "api_key",
+            "OPENAI_API_KEY",
+            "access_token",
+            "room_token",
+        ):
+            self.assertEqual(
+                scrubbed[key],
+                REDACTED_SENTINEL,
+                f"Key '{key}' was not redacted! Value: {scrubbed[key]}",
+            )
+
+        self.assertEqual(scrubbed["llm_first_token"], 180.0)
+        self.assertEqual(scrubbed["llm_first_token_ms"], 180.0)
 
     def test_scrubber_handles_none_event(self):
         self.assertIsNone(scrub_event(None))

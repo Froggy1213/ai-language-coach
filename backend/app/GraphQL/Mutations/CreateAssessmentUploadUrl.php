@@ -4,6 +4,9 @@ namespace App\GraphQL\Mutations;
 
 use App\Assessments\AssessmentAudioStorage;
 use App\Models\User;
+use GraphQL\Error\Error;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 
 final class CreateAssessmentUploadUrl
@@ -20,6 +23,37 @@ final class CreateAssessmentUploadUrl
         // by their id, so one learner can never overwrite another's recording.
         $user = $context->user();
         assert($user instanceof User);
+
+        if (! $user->hasVerifiedEmail()) {
+            throw new Error(
+                'Email verification is required before uploading an assessment recording.',
+                extensions: ['code' => 'EMAIL_VERIFICATION_REQUIRED'],
+            );
+        }
+
+        if (! $user->hasGivenVoiceConsent()) {
+            throw new Error(
+                'Voice consent is required before uploading a recording.',
+                extensions: ['code' => 'VOICE_CONSENT_REQUIRED'],
+            );
+        }
+
+        $dailyLimit = (int) config('voice.daily_assessment_upload_url_limit', 20);
+        if ($dailyLimit > 0) {
+            $now = Date::now('UTC');
+            $key = sprintf('quota:assessment_upload_url:%d:%s', $user->getKey(), $now->format('Y-m-d'));
+            $ttlSeconds = max(1, (int) $now->diffInSeconds($now->copy()->endOfDay()) + 1);
+
+            Cache::add($key, 0, $ttlSeconds);
+            $count = (int) Cache::increment($key);
+
+            if ($count > $dailyLimit) {
+                throw new Error(
+                    "Daily assessment upload limit reached ({$dailyLimit} per day). Please try again tomorrow.",
+                    extensions: ['code' => 'ASSESSMENT_UPLOAD_DAILY_LIMIT_REACHED'],
+                );
+            }
+        }
 
         $upload = $this->audio->presignUpload($user, $args['contentType']);
 

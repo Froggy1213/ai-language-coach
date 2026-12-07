@@ -102,6 +102,10 @@ const dueCount = computed(() => reviewsData.value?.dueReviews?.length ?? 0)
             user ? 'pb-40 md:pb-24' : 'pb-20',
           ]"
     >
+      <EmailVerificationBanner
+        v-if="user && !user.emailVerifiedAt && !isLandingView && route.name !== 'verify-email' && route.name !== 'level'"
+        class="mb-6"
+      />
       <NuxtPage />
     </main>
 

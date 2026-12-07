@@ -229,6 +229,33 @@ class ProductionSanityCheckTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function test_refuses_to_boot_when_resend_mailer_has_empty_api_key_in_production(): void
+    {
+        $this->configureValidProduction();
+        config([
+            'mail.default' => 'resend',
+            'services.resend.key' => '',
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('RESEND_API_KEY');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_passes_when_resend_mailer_has_api_key_configured_in_production(): void
+    {
+        $this->configureValidProduction();
+        config([
+            'mail.default' => 'resend',
+            'services.resend.key' => 're_live_configured_key',
+        ]);
+
+        ProductionSanityCheck::check($this->app);
+
+        $this->assertTrue(true);
+    }
+
     /**
      * Verify that non-production environments (local/testing) are completely unhindered by dev defaults.
      */

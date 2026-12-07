@@ -161,19 +161,82 @@ class AppServiceProvider extends ServiceProvider
         $byUserOrIp = static fn (int $perMinute): \Closure => static fn (Request $request): Limit => Limit::perMinute($perMinute)
             ->by((string) ($request->user('sanctum')?->getKey() ?? $request->user()?->getKey() ?? $request->ip()));
 
-        RateLimiter::for('gql-login', $byIp(10));
+        $normalizedEmail = static function (Request $request): ?string {
+            $variables = $request->input('variables');
+            if (is_string($variables)) {
+                $decoded = json_decode($variables, true);
+                $variables = is_array($decoded) ? $decoded : [];
+            }
+
+            $email = is_array($variables) ? ($variables['email'] ?? null) : null;
+
+            if (! is_string($email) || trim($email) === '') {
+                $query = $request->input('query');
+                if (is_string($query) && preg_match('/\bemail\s*:\s*"([^"\\\\]{1,320})"/i', $query, $matches) === 1) {
+                    $email = $matches[1];
+                }
+            }
+
+            if (! is_string($email)) {
+                return null;
+            }
+
+            $normalized = mb_strtolower(trim($email));
+
+            return $normalized !== '' ? $normalized : null;
+        };
+
+        $byIpAndEmail = static fn (int $perMinute): \Closure => static function (Request $request) use ($perMinute, $normalizedEmail): array {
+            $limits = [
+                Limit::perMinute($perMinute)->by('ip:'.(string) $request->ip()),
+            ];
+
+            $email = $normalizedEmail($request);
+            if ($email !== null) {
+                $limits[] = Limit::perMinute($perMinute)->by('email:'.hash('sha256', $email));
+            }
+
+            return $limits;
+        };
+
+        // Route-level ceiling on /graphql and /graphql/subscriptions/auth.
+        // Generous enough that normal SPA traffic and E2E suites never trip it,
+        // while still capping unauthenticated and authenticated floods.
+        RateLimiter::for('graphql', static function (Request $request): Limit {
+            $userId = $request->user('sanctum')?->getKey() ?? $request->user()?->getKey();
+
+            return $userId !== null
+                ? Limit::perMinute(300)->by("user:{$userId}")
+                : Limit::perMinute(120)->by('ip:'.(string) $request->ip());
+        });
+
+        RateLimiter::for('graphql-subscriptions-auth', static function (Request $request): Limit {
+            $userId = $request->user('sanctum')?->getKey() ?? $request->user()?->getKey();
+
+            return $userId !== null
+                ? Limit::perMinute(120)->by("user:{$userId}")
+                : Limit::perMinute(60)->by('ip:'.(string) $request->ip());
+        });
+
+        RateLimiter::for('gql-login', $byIpAndEmail(10));
         RateLimiter::for('gql-register', $byIp(5));
-        RateLimiter::for('gql-forgot-password', $byIp(5));
-        RateLimiter::for('gql-reset-password', $byIp(5));
+        RateLimiter::for('gql-forgot-password', $byIpAndEmail(5));
+        RateLimiter::for('gql-reset-password', $byIpAndEmail(5));
         RateLimiter::for('gql-verify-email', $byIp(10));
 
         RateLimiter::for('gql-verify-email-send', $byUserOrIp(5));
         RateLimiter::for('gql-update-profile', $byUserOrIp(10));
         RateLimiter::for('gql-update-password', $byUserOrIp(5));
+        RateLimiter::for('gql-generate-roadmap', $byUserOrIp(10));
+        RateLimiter::for('gql-select-initial-level', $byUserOrIp(10));
+        RateLimiter::for('gql-complete-lesson-card', $byUserOrIp(30));
         RateLimiter::for('gql-assessment-upload', $byUserOrIp(10));
         RateLimiter::for('gql-assessment-submit', $byUserOrIp(10));
         RateLimiter::for('gql-scenario-draft', $byUserOrIp(10));
+        RateLimiter::for('gql-confirm-custom-scenario', $byUserOrIp(20));
+        RateLimiter::for('gql-delete-custom-scenario', $byUserOrIp(20));
         RateLimiter::for('gql-voice-token', $byUserOrIp(15));
+        RateLimiter::for('gql-finish-voice-session', $byUserOrIp(30));
         RateLimiter::for('gql-review-submit', $byUserOrIp(60));
         RateLimiter::for('gql-delete-account', $byUserOrIp(5));
         RateLimiter::for('gql-billing-checkout', $byUserOrIp(10));

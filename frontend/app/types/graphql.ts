@@ -301,7 +301,10 @@ export type Mutation = {
   submitReviewResult: ReviewItem;
   /** Change the authenticated learner's password after verifying the current password. */
   updatePassword: Scalars['Boolean']['output'];
-  /** Update the authenticated learner's display name (nickname) and email address. */
+  /**
+   * Update the authenticated learner's display name (nickname) and email address.
+   * Changing the email address requires `currentPassword` verification.
+   */
   updateProfile: User;
   /**
    * Verify a learner's email address using the signed parameters from the
@@ -413,6 +416,7 @@ export type MutationUpdatePasswordArgs = {
 
 
 export type MutationUpdateProfileArgs = {
+  currentPassword?: InputMaybe<Scalars['String']['input']>;
   email: Scalars['String']['input'];
   name: Scalars['String']['input'];
 };
@@ -499,6 +503,7 @@ export type Query = {
 
 export type QueryMistakesArgs = {
   grammarPointId?: InputMaybe<Scalars['ID']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 

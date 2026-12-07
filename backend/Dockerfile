@@ -108,7 +108,10 @@ RUN npm run build
 # ---------------------------------------------------------------------------
 FROM php-base AS runtime-base
 
-RUN apk add --no-cache nginx supervisor su-exec
+RUN apk add --no-cache nginx supervisor su-exec \
+    && curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
+        -o /etc/ssl/certs/rds-global-bundle.pem \
+    && chmod 644 /etc/ssl/certs/rds-global-bundle.pem
 
 WORKDIR /var/www/html
 
@@ -128,10 +131,8 @@ COPY --from=assets /app/public/build /var/www/html/public/build
 # makes Laravel fail to load that config file at boot). Normalising here keeps the
 # image identical no matter which machine or CI runner built it.
 #
-# The entrypoint keeps `supervisord` (which spawns php-fpm workers as www-data and
-# nginx workers as nginx) working as PID 1 while dropping privileges to `www-data`
-# whenever the image is invoked directly for a worker or CLI command (`horizon`,
-# `reverb:start`, `schedule:work`, `migrate`).
+# The entrypoint ensures non-root execution as `www-data` even if a caller
+# overrides the container user to root, while all stages default to `USER www-data`.
 RUN mkdir -p \
         storage/framework/cache/data \
         storage/framework/sessions \
@@ -143,15 +144,23 @@ RUN mkdir -p \
         /var/lib/nginx/tmp/fastcgi \
         /var/lib/nginx/tmp/uwsgi \
         /var/lib/nginx/tmp/scgi \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /run/nginx \
     && chown -R root:root /var/www/html \
     && chmod -R a+rX /var/www/html \
-    && chown -R www-data:www-data storage bootstrap/cache \
+    && chown -R www-data:www-data \
+        storage \
+        bootstrap/cache \
+        /var/lib/nginx \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /run/nginx \
     && chmod -R ug+rwX storage bootstrap/cache \
-    && chown -R nginx:nginx /var/lib/nginx \
     && printf '%s\n' \
         '#!/bin/sh' \
         'set -e' \
-        'if [ "$(id -u)" -eq 0 ] && [ "${1:-}" != "supervisord" ]; then' \
+        'if [ "$(id -u)" -eq 0 ]; then' \
         '    exec su-exec www-data "$@"' \
         'fi' \
         'exec "$@"' \
@@ -197,9 +206,11 @@ CMD ["php", "artisan", "schedule:work"]
 
 # ---------------------------------------------------------------------------
 # Stage 5 — runtime (default build target): nginx + php-fpm under supervisord
-# on :8080, with automatic privilege drop to `www-data` for worker commands.
+# on :8080, running non-root as `www-data`.
 # ---------------------------------------------------------------------------
 FROM runtime-base AS runtime
+
+USER www-data
 
 EXPOSE 8080
 

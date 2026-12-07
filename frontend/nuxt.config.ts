@@ -1,9 +1,31 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const isProduction = process.env.NODE_ENV === 'production'
+
+// Pre-paint theme bootstrap script. Keep this constant in sync with the
+// SHA-256 hash below (also referenced in docker/Caddyfile).
+const THEME_BOOTSTRAP_SCRIPT = `(function(){try{var s=localStorage.getItem('kirie:theme');var light=s?s==='light':window.matchMedia('(prefers-color-scheme: light)').matches;if(light){document.documentElement.classList.add('theme-light');document.documentElement.style.colorScheme='light';}}catch(e){}})();`
+const THEME_BOOTSTRAP_SCRIPT_HASH = `'sha256-hSSVBcplQPZB8xckA2saTF22xW6V1jADuKo2MqvmV5M='`
+
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' ${THEME_BOOTSTRAP_SCRIPT_HASH}${isProduction ? '' : " 'unsafe-inline' 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  `connect-src 'self' https: wss:${isProduction ? '' : ' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'}`,
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
-  devtools: { enabled: process.env.NODE_ENV !== 'production' },
+  devtools: { enabled: !isProduction },
   routeRules: {
     '/**': {
       headers: {
@@ -11,6 +33,10 @@ export default defineNuxtConfig({
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
+        'Content-Security-Policy': contentSecurityPolicy,
+        ...(isProduction
+          ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }
+          : {}),
       },
     },
   },
@@ -64,7 +90,7 @@ export default defineNuxtConfig({
         // Resolve the theme before first paint. Without this the dark canvas
         // flashes white for a frame on every load in light mode.
         {
-          innerHTML: `(function(){try{var s=localStorage.getItem('kirie:theme');var light=s?s==='light':window.matchMedia('(prefers-color-scheme: light)').matches;if(light){document.documentElement.classList.add('theme-light');document.documentElement.style.colorScheme='light';}}catch(e){}})();`,
+          innerHTML: THEME_BOOTSTRAP_SCRIPT,
           tagPosition: 'head',
         },
       ],

@@ -26,6 +26,11 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 		X-Frame-Options "DENY"
 		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		# Default-if-absent (`?`) so Nuxt's Nitro CSP plugin (which computes exact
+		# SHA-256 hashes for dynamic importmap and window.__NUXT__.config scripts)
+		# is preserved on SPA HTML responses while all other responses still get a
+		# strict baseline CSP. Hash matches the inline theme script in nuxt.config.ts.
+		?Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-hSSVBcplQPZB8xckA2saTF22xW6V1jADuKo2MqvmV5M='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' wss: https:; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 	}
 
 	# Laravel: GraphQL (queries, mutations and the subscription authorization

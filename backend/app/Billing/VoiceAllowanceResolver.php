@@ -59,10 +59,14 @@ final class VoiceAllowanceResolver
      * Refuse a new session when the learner has no minutes left or the
      * subscription behind them is not in a paying state.
      *
+     * Returns the resolved allowance so callers (e.g. session dispatch) can
+     * cap the new room's duration to the remaining balance before inserting
+     * the new pending row.
+     *
      * @throws VoiceMinutesExhausted
      * @throws VoiceSubscriptionInactive
      */
-    public function ensureCanStart(User $user): void
+    public function ensureCanStart(User $user): VoiceAllowance
     {
         $allowance = $this->for($user);
 
@@ -73,6 +77,8 @@ final class VoiceAllowanceResolver
         if ($allowance->isExhausted()) {
             throw VoiceMinutesExhausted::fromAllowance($allowance);
         }
+
+        return $allowance;
     }
 
     private function freeAllowance(User $user): VoiceAllowance
@@ -179,15 +185,11 @@ final class VoiceAllowanceResolver
 
         $sessionLimit = (int) config('voice.max_session_seconds', 900);
 
-        $inFlight = (clone $query)
+        $inFlightCount = (clone $query)
             ->whereNull('duration_sec')
             ->whereIn('status', ['pending', 'active'])
-            ->get(['created_at'])
-            ->sum(fn ($session): int => min(
-                $sessionLimit,
-                max(0, (int) $session->created_at->diffInSeconds(CarbonImmutable::now())),
-            ));
+            ->count();
 
-        return $completed + (int) $inFlight;
+        return $completed + ($inFlightCount * $sessionLimit);
     }
 }

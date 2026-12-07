@@ -25,6 +25,8 @@ const route = useRoute()
 const router = useRouter()
 const { user } = useAuth()
 
+const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
+
 const consentOpen = ref(false)
 const limitOpen = ref(false)
 
@@ -122,7 +124,7 @@ async function finish(): Promise<void> {
 }
 
 function begin(): void {
-  if (!scenario.value) {
+  if (!scenario.value || emailUnverified.value) {
     return
   }
 
@@ -321,7 +323,11 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
       </div>
 
       <template v-else-if="!editingCustom">
-        <div class="py-2">
+        <div v-if="emailUnverified" class="py-2">
+          <EmailVerificationGate context="voice" />
+        </div>
+
+        <div v-else class="py-2">
           <ConversationStage
             :state="orbState"
             :energy="energy"

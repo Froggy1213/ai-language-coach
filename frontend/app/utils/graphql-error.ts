@@ -151,10 +151,12 @@ export const DEFAULT_GRAPHQL_ERROR_MESSAGES: Record<string, string> = {
   PASSWORD_RESET_INVALID: errorsCopy.passwordResetInvalid,
   EMAIL_VERIFICATION_INVALID: errorsCopy.emailVerificationInvalid,
   EMAIL_VERIFICATION_EXPIRED: errorsCopy.emailVerificationExpired,
+  EMAIL_VERIFICATION_REQUIRED: errorsCopy.emailVerificationRequired,
   VOICE_CONSENT_REQUIRED: errorsCopy.voiceConsentRequired,
   SCENARIO_DRAFT_FAILED: errorsCopy.scenarioDraftFailed,
   SCENARIO_NOT_FOUND: errorsCopy.scenarioNotFound,
   BILLING_CANCEL_FAILED: errorsCopy.billingCancelFailed,
+  MAIL_DELIVERY_FAILED: errorsCopy.mailDeliveryFailed,
 }
 
 /**

@@ -23,6 +23,7 @@ const password = ref('')
 const passwordConfirmation = ref('')
 const pending = ref(false)
 const error = ref<string | null>(null)
+const isInvalidTokenError = ref(false)
 
 async function submit(): Promise<void> {
   if (!hasValidParams.value) {
@@ -30,6 +31,7 @@ async function submit(): Promise<void> {
   }
 
   error.value = null
+  isInvalidTokenError.value = false
 
   if (password.value !== passwordConfirmation.value) {
     error.value = copy.passwordMismatch
@@ -42,7 +44,9 @@ async function submit(): Promise<void> {
     await resetPassword(token.value, email.value, password.value)
     await navigateTo('/login?reset=success')
   } catch (failure) {
-    error.value = graphQLErrorMessageFor(failure as CombinedError, { fallback: copy.error })
+    const combinedError = failure as CombinedError
+    isInvalidTokenError.value = graphQLErrorCode(combinedError) === 'PASSWORD_RESET_INVALID'
+    error.value = graphQLErrorMessageFor(combinedError, { fallback: copy.error })
   } finally {
     pending.value = false
   }
@@ -70,6 +74,11 @@ async function submit(): Promise<void> {
     </div>
 
     <form v-else class="space-y-4" @submit.prevent="submit">
+      <div class="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5">
+        <p class="text-[0.75rem] text-[var(--ink-faint)]">{{ copy.targetEmail }}</p>
+        <p class="mt-0.5 truncate text-[0.9375rem] text-[var(--ink)]">{{ email }}</p>
+      </div>
+
       <UiField :label="copy.newPassword" :hint="copy.passwordHint">
         <input
           v-model="password"
@@ -92,7 +101,13 @@ async function submit(): Promise<void> {
         >
       </UiField>
 
-      <UiNotice :message="error" />
+      <UiNotice :message="error" :actions="isInvalidTokenError">
+        <template v-if="isInvalidTokenError" #actions>
+          <UiButtonLink to="/forgot-password" variant="quiet" size="sm">
+            {{ copy.requestNewLink }}
+          </UiButtonLink>
+        </template>
+      </UiNotice>
 
       <UiButton
         type="submit"

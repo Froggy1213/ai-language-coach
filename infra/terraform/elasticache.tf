@@ -50,6 +50,7 @@ resource "aws_elasticache_replication_group" "main" {
 
   transit_encryption_enabled = true
   at_rest_encryption_enabled = true
+  auth_token                 = random_password.redis_auth_token.result
 
   maintenance_window = "Sun:06:00-Sun:07:00"
 

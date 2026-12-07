@@ -56,6 +56,24 @@ resource "aws_iam_role_policy_attachment" "livekit_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+resource "aws_iam_role_policy" "livekit_secrets_access" {
+  name = "${var.name_prefix}-livekit-secrets-access"
+  role = aws_iam_role.livekit_ec2_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue"
+        ]
+        Resource = aws_secretsmanager_secret.livekit_secrets.arn
+      }
+    ]
+  })
+}
+
 resource "aws_iam_instance_profile" "livekit" {
   name = "${var.name_prefix}-livekit-instance-profile"
   role = aws_iam_role.livekit_ec2_role.name
@@ -84,20 +102,22 @@ resource "aws_instance" "livekit" {
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
-    http_put_response_hop_limit = 2
+    http_put_response_hop_limit = 1
   }
 
   user_data = templatefile(local.user_data_template, {
     LIVEKIT_DOMAIN     = var.livekit_domain
     LIVEKIT_NODE_IP    = aws_eip.livekit.public_ip
     VOICE_WEBHOOK_URL  = "https://${var.app_domain}/api/webhooks/livekit"
-    LIVEKIT_API_KEY    = random_string.livekit_api_key.result
-    LIVEKIT_API_SECRET = random_password.livekit_api_secret.result
+    LIVEKIT_SECRET_ARN = aws_secretsmanager_secret.livekit_secrets.arn
+    AWS_REGION         = var.aws_region
     STOP_GRACE_PERIOD  = var.livekit_stop_grace_period
     ADMIN_EMAIL        = var.budget_alert_emails[0]
   })
 
   user_data_replace_on_change = true
+
+  depends_on = [aws_secretsmanager_secret_version.livekit_secrets]
 
   tags = {
     Name = "${var.name_prefix}-livekit-server"

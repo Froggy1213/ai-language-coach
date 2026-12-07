@@ -133,6 +133,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Daily Mutation Quotas (Assessments & Custom Scenario Drafting)
+    |--------------------------------------------------------------------------
+    |
+    | Per-user daily ceilings for costly mutations that trigger S3 presigning,
+    | Deepgram transcription, or DeepSeek structured LLM generation.
+    |
+    */
+
+    'daily_assessment_submit_limit' => (int) env('ASSESSMENT_DAILY_SUBMIT_LIMIT', 10),
+    'daily_assessment_upload_url_limit' => (int) env('ASSESSMENT_DAILY_UPLOAD_URL_LIMIT', 20),
+    'daily_scenario_draft_limit' => (int) env('SCENARIO_DAILY_DRAFT_LIMIT', 20),
+
+    /*
+    |--------------------------------------------------------------------------
     | Session Duration
     |--------------------------------------------------------------------------
     |

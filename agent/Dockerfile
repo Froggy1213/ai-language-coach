@@ -1,4 +1,7 @@
-FROM python:3.11-slim
+# Pin to a specific Python 3.11 patch release and Debian suite for reproducible builds (M10).
+# For strict supply-chain pinning, append the registry manifest digest (@sha256:...)
+# resolved via `docker buildx imagetools inspect python:3.11.11-slim-bookworm`.
+FROM python:3.11.11-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \

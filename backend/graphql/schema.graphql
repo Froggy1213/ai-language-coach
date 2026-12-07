@@ -24,6 +24,8 @@ type Query {
     mistakes(
         "Restrict the result to a single grammar point."
         grammarPointId: ID
+        "Maximum number of mistakes to return (default 200, max 500)."
+        limit: Int
     ): [Mistake!]! @guard @field(resolver: "App\\GraphQL\\Queries\\Mistakes")
 
     "A voice session belonging to the authenticated user, if it exists."
@@ -121,12 +123,15 @@ type Mutation {
 
     """
     Update the authenticated learner's display name (nickname) and email address.
+    Changing the email address requires `currentPassword` verification.
     """
     updateProfile(
         "Display name / nickname shown across the app."
         name: String!
         "Account email address."
         email: String!
+        "Current password; required when changing the email address."
+        currentPassword: String
     ): User!
         @guard
         @throttle(name: "gql-update-profile")
@@ -151,7 +156,10 @@ type Mutation {
     Build the roadmap for the authenticated user's current CEFR band, or return
     the one they already have. Idempotent, so a retry after a timeout is safe.
     """
-    generateRoadmap: Roadmap! @guard @field(resolver: "App\\GraphQL\\Mutations\\GenerateRoadmap")
+    generateRoadmap: Roadmap!
+        @guard
+        @throttle(name: "gql-generate-roadmap")
+        @field(resolver: "App\\GraphQL\\Mutations\\GenerateRoadmap")
 
     """
     Presign one S3 POST for an onboarding recording. The signature carries the
@@ -208,6 +216,7 @@ type Mutation {
         input: ConfirmCustomScenarioInput!
     ): Scenario!
         @guard
+        @throttle(name: "gql-confirm-custom-scenario")
         @field(resolver: "App\\GraphQL\\Mutations\\ConfirmCustomScenario")
         @validator(class: "App\\GraphQL\\Validators\\ConfirmCustomScenarioValidator")
 
@@ -219,6 +228,7 @@ type Mutation {
         code: String!
     ): Boolean!
         @guard
+        @throttle(name: "gql-delete-custom-scenario")
         @field(resolver: "App\\GraphQL\\Mutations\\DeleteCustomScenario")
 
     """
@@ -252,6 +262,7 @@ type Mutation {
         source: LevelSource!
     ): User!
         @guard
+        @throttle(name: "gql-select-initial-level")
         @field(resolver: "App\\GraphQL\\Mutations\\SelectInitialLevel")
 
     """
@@ -270,7 +281,10 @@ type Mutation {
     finishVoiceSession(
         "The session to finish; must belong to the authenticated learner."
         id: ID!
-    ): VoiceSession! @guard @field(resolver: "App\\Voice\\FinishVoiceSession")
+    ): VoiceSession!
+        @guard
+        @throttle(name: "gql-finish-voice-session")
+        @field(resolver: "App\\Voice\\FinishVoiceSession")
 
     """
     Submit the learner's self-assessed recall quality (0 to 5) for a grammar point
@@ -297,6 +311,7 @@ type Mutation {
         lessonCardId: ID!
     ): LessonCard!
         @guard
+        @throttle(name: "gql-complete-lesson-card")
         @field(resolver: "App\\GraphQL\\Mutations\\CompleteLessonCard")
         @validator(class: "App\\GraphQL\\Validators\\CompleteLessonCardValidator")
 

@@ -11,9 +11,12 @@ final class ForgotPassword
      */
     public function __invoke(mixed $root, array $args): bool
     {
-        Password::broker()->sendResetLink([
-            'email' => trim($args['email']),
-        ]);
+        rescue(
+            fn () => Password::broker()->sendResetLink([
+                'email' => trim($args['email']),
+            ]),
+            report: true,
+        );
 
         return true;
     }

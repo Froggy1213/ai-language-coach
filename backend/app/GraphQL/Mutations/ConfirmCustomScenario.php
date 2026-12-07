@@ -47,7 +47,7 @@ final class ConfirmCustomScenario
 
         $phrases = [];
         foreach ((array) $input['usefulPhrases'] as $phrase) {
-            $trimmed = Str::limit(trim((string) $phrase), 160, '');
+            $trimmed = $this->sanitizeText($phrase, 160);
             if ($trimmed !== '') {
                 $phrases[] = $trimmed;
             }
@@ -84,7 +84,7 @@ final class ConfirmCustomScenario
 
     private function requireText(mixed $value, string $field, int $maxLength): string
     {
-        $text = Str::limit(trim((string) $value), $maxLength, '');
+        $text = $this->sanitizeText($value, $maxLength);
 
         if ($text === '') {
             throw ValidationException::withMessages([
@@ -93,5 +93,21 @@ final class ConfirmCustomScenario
         }
 
         return $text;
+    }
+
+    /**
+     * Strip control characters and newlines from learner-editable scenario fields
+     * so they cannot break single-line prompt framing downstream.
+     */
+    private function sanitizeText(mixed $value, int $maxLength): string
+    {
+        $text = (string) $value;
+        // Replace line breaks and tabs with a single space, then strip all other
+        // ASCII/Unicode control characters (Cc) to prevent prompt-line injection.
+        $text = (string) preg_replace('/[\r\n\t]+/', ' ', $text);
+        $text = (string) preg_replace('/[\x00-\x1F\x7F\p{Cc}]+/u', '', $text);
+        $text = (string) preg_replace('/\s{2,}/', ' ', $text);
+
+        return Str::limit(trim($text), $maxLength, '');
     }
 }

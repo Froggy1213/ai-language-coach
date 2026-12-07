@@ -29,9 +29,37 @@ const hasValidParams = Boolean(id && hash && signature && isValidExpires)
 const status = ref<'verifying' | 'success' | 'error'>(hasValidParams ? 'verifying' : 'error')
 const errorMessage = ref<string | null>(hasValidParams ? null : copy.invalidOrExpired)
 
+const RESEND_COOLDOWN_SECONDS = 60
+
 const resending = ref(false)
 const resent = ref(false)
 const resendError = ref<string | null>(null)
+const cooldownSeconds = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+
+function clearCooldownTimer(): void {
+  if (cooldownTimer !== null) {
+    clearInterval(cooldownTimer)
+    cooldownTimer = null
+  }
+}
+
+function startCooldown(): void {
+  clearCooldownTimer()
+  cooldownSeconds.value = RESEND_COOLDOWN_SECONDS
+  cooldownTimer = setInterval(() => {
+    if (cooldownSeconds.value <= 1) {
+      cooldownSeconds.value = 0
+      clearCooldownTimer()
+      return
+    }
+    cooldownSeconds.value -= 1
+  }, 1000)
+}
+
+onUnmounted(() => {
+  clearCooldownTimer()
+})
 
 onMounted(async () => {
   if (!hasValidParams) {
@@ -50,6 +78,10 @@ onMounted(async () => {
 })
 
 async function handleResend(): Promise<void> {
+  if (resending.value || cooldownSeconds.value > 0) {
+    return
+  }
+
   resending.value = true
   resendError.value = null
   resent.value = false
@@ -57,6 +89,7 @@ async function handleResend(): Promise<void> {
   try {
     await sendEmailVerification()
     resent.value = true
+    startCooldown()
   } catch (failure) {
     resendError.value = graphQLErrorMessageFor(failure as CombinedError, {
       fallback: copy.resendError,
@@ -114,9 +147,18 @@ async function handleResend(): Promise<void> {
           size="lg"
           block
           :loading="resending"
+          :disabled="cooldownSeconds > 0"
           @click="handleResend"
         >
-          {{ resending ? copy.resending : copy.resendCta }}
+          <template v-if="resending">
+            {{ copy.resending }}
+          </template>
+          <template v-else-if="cooldownSeconds > 0">
+            {{ copy.resendCooldown(cooldownSeconds) }}
+          </template>
+          <template v-else>
+            {{ copy.resendCta }}
+          </template>
         </UiButton>
 
         <div class="flex flex-wrap items-center justify-between gap-3 text-[0.875rem] text-[var(--ink-muted)]">

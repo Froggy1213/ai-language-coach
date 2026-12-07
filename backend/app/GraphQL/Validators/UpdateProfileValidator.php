@@ -28,6 +28,7 @@ final class UpdateProfileValidator extends Validator
                 'max:255',
                 Rule::unique('users', 'email')->ignore($userId),
             ],
+            'currentPassword' => ['nullable', 'string'],
         ];
     }
 }

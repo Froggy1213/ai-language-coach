@@ -251,6 +251,33 @@ class BillingGraphQLTest extends TestCase
         $this->assertSame([], $this->stripe->portals);
     }
 
+    public function test_unverified_user_cannot_start_checkout_session(): void
+    {
+        Sanctum::actingAs(User::factory()->unverified()->create());
+
+        $response = $this->graphQL(/** @lang GraphQL */ '
+            mutation { createCheckoutSession(planCode: "standard", interval: month) { url } }
+        ');
+
+        $response->assertGraphQLErrorMessage('Email verification is required before starting checkout.');
+        $this->assertSame('EMAIL_VERIFICATION_REQUIRED', $response->json('errors.0.extensions.code'));
+        $this->assertSame([], $this->stripe->checkouts);
+    }
+
+    public function test_unverified_existing_subscriber_can_still_open_billing_portal(): void
+    {
+        $user = User::factory()->unverified()->create(['stripe_customer_id' => 'cus_unverified_sub']);
+        Sanctum::actingAs($user);
+
+        $response = $this->graphQL(/** @lang GraphQL */ '
+            mutation { createBillingPortalSession { url } }
+        ');
+
+        $response->assertGraphQLErrorFree();
+        $this->assertSame('https://billing.stripe.test/ps_test', $response->json('data.createBillingPortalSession.url'));
+        $this->assertCount(1, $this->stripe->portals);
+    }
+
     private function overview(): TestResponse
     {
         return $this->graphQL(/** @lang GraphQL */ '

@@ -31,10 +31,14 @@ final class VoiceAgentDispatcher
      * @throws ConnectionException when LiveKit cannot be reached while creating the room or dispatching
      * @throws \RuntimeException when LiveKit answers a call with an error
      */
-    public function dispatch(VoiceSession $session, PracticeSubject $subject, User $user): void
-    {
+    public function dispatch(
+        VoiceSession $session,
+        PracticeSubject $subject,
+        User $user,
+        ?int $remainingAllowanceSeconds = null,
+    ): void {
         $this->api->createRoom($session->room_name);
-        $this->api->dispatchAgent($session->room_name, $this->jobMetadata($session, $subject, $user));
+        $this->api->dispatchAgent($session->room_name, $this->jobMetadata($session, $subject, $user, $remainingAllowanceSeconds));
         $this->waitForAgent($session->room_name);
     }
 
@@ -90,20 +94,34 @@ final class VoiceAgentDispatcher
      *
      * @return array<string, mixed>
      */
-    private function jobMetadata(VoiceSession $session, PracticeSubject $subject, User $user): array
-    {
+    private function jobMetadata(
+        VoiceSession $session,
+        PracticeSubject $subject,
+        User $user,
+        ?int $remainingAllowanceSeconds = null,
+    ): array {
         $common = [
             'session_id' => $session->getKey(),
             'room_name' => $session->room_name,
         ];
 
+        $sessionLimit = max(1, (int) config('voice.max_session_seconds', 900));
+        $cappedSessionDuration = $remainingAllowanceSeconds !== null
+            ? max(1, min($sessionLimit, $remainingAllowanceSeconds))
+            : $sessionLimit;
+
         if ($subject->isAssessment()) {
+            $assessmentMaxDuration = max(1, (int) config('assessments.interview.max_duration_seconds', 150));
+            $cappedAssessmentDuration = $remainingAllowanceSeconds !== null
+                ? max(1, min($assessmentMaxDuration, $remainingAllowanceSeconds))
+                : $assessmentMaxDuration;
+
             return [
                 ...$common,
                 'kind' => 'assessment',
                 'target_language' => $user->target_language,
                 'max_turns' => (int) config('assessments.interview.max_turns', 5),
-                'max_duration_sec' => (int) config('assessments.interview.max_duration_seconds', 150),
+                'max_duration_sec' => $cappedAssessmentDuration,
             ];
         }
 
@@ -117,6 +135,7 @@ final class VoiceAgentDispatcher
                 'target_language' => $user->target_language,
                 'level' => $user->current_level->value,
                 'kind' => 'lesson',
+                'max_duration_sec' => $cappedSessionDuration,
             ];
         }
 
@@ -137,6 +156,7 @@ final class VoiceAgentDispatcher
             'opening_line' => $scenario->openingLine,
             'target_language' => $user->target_language,
             'level' => $user->current_level->value,
+            'max_duration_sec' => $cappedSessionDuration,
         ];
     }
 }

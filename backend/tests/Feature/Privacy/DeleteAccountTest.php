@@ -19,6 +19,10 @@ use Aws\CommandInterface;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Laravel\Sanctum\Sanctum;
 use Mockery;
 use Nuwave\Lighthouse\Subscriptions\Contracts\StoresSubscriptions;
@@ -279,5 +283,66 @@ class DeleteAccountTest extends TestCase
         $this->artisan('privacy:delete-user', ['email' => 'nobody@example.com'])
             ->expectsOutputToContain('User with email `nobody@example.com` not found.')
             ->assertFailed();
+    }
+
+    public function test_delete_account_revokes_tokens_sessions_reset_tokens_and_active_livekit_rooms(): void
+    {
+        config([
+            'session.driver' => 'database',
+            'voice.livekit.url' => 'https://livekit.example.test',
+            'voice.livekit.api_key' => 'test-key',
+            'voice.livekit.api_secret' => 'test-secret-that-is-long-enough-for-hs256',
+        ]);
+
+        Http::fake([
+            'https://livekit.example.test/twirp/livekit.RoomService/DeleteRoom' => Http::response([], 200),
+        ]);
+
+        $user = User::factory()->create(['password' => 'secret123']);
+        $token = $user->createToken('api-client');
+        Password::createToken($user);
+
+        DB::table('sessions')->insert([
+            'id' => 'other-device-session-id',
+            'user_id' => $user->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'OtherDevice',
+            'payload' => base64_encode('a:0:{}'),
+            'last_activity' => now()->timestamp,
+        ]);
+
+        VoiceSession::factory()->for($user)->create([
+            'status' => VoiceSessionStatus::Active,
+            'room_name' => 'room-active-1',
+        ]);
+        VoiceSession::factory()->for($user)->create([
+            'status' => VoiceSessionStatus::Pending,
+            'room_name' => 'room-pending-2',
+        ]);
+        VoiceSession::factory()->for($user)->create([
+            'status' => VoiceSessionStatus::Completed,
+            'room_name' => 'room-completed-3',
+        ]);
+
+        $s3Mock = Mockery::mock(S3Client::class);
+        $s3Mock->shouldReceive('deleteMatchingObjects')->once();
+        $this->app->instance(S3Client::class, $s3Mock);
+
+        Sanctum::actingAs($user);
+
+        $this->graphQL(self::DELETE_ACCOUNT, [
+            'password' => 'secret123',
+            'confirmation' => 'DELETE',
+        ])->assertGraphQLErrorFree();
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'other-device-session-id']);
+
+        Http::assertSent(fn (HttpClientRequest $request): bool => $request->url() === 'https://livekit.example.test/twirp/livekit.RoomService/DeleteRoom'
+            && ($request->data()['room'] ?? null) === 'room-active-1');
+        Http::assertSent(fn (HttpClientRequest $request): bool => $request->url() === 'https://livekit.example.test/twirp/livekit.RoomService/DeleteRoom'
+            && ($request->data()['room'] ?? null) === 'room-pending-2');
+        Http::assertNotSent(fn (HttpClientRequest $request): bool => ($request->data()['room'] ?? null) === 'room-completed-3');
     }
 }

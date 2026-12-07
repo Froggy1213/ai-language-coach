@@ -23,8 +23,8 @@ class StartVoiceSessionTest extends TestCase
     use MakesGraphQLRequests;
 
     private const REQUEST_TOKEN = /** @lang GraphQL */ '
-        mutation ($lessonCardId: ID, $scenarioCode: String) {
-            requestVoiceToken(lessonCardId: $lessonCardId, scenarioCode: $scenarioCode) {
+        mutation ($lessonCardId: ID, $scenarioCode: String, $assessment: Boolean) {
+            requestVoiceToken(lessonCardId: $lessonCardId, scenarioCode: $scenarioCode, assessment: $assessment) {
                 id
                 status
                 livekitUrl
@@ -92,6 +92,7 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame($user->current_level->value, $metadata['level']);
         $this->assertSame($session->room_name, $metadata['room_name']);
         $this->assertSame($session->getKey(), $metadata['session_id']);
+        $this->assertSame(900, $metadata['max_duration_sec']);
 
         // The scenario payload must not carry the lesson-only keys, and the
         // screen-only phrases are deliberately left out (plan §4.3).
@@ -129,6 +130,30 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame($card->practice_prompt, $metadata['practice_prompt']);
         $this->assertSame($user->target_language, $metadata['target_language']);
         $this->assertSame($user->current_level->value, $metadata['level']);
+        $this->assertSame(900, $metadata['max_duration_sec']);
+    }
+
+    public function test_max_duration_sec_is_capped_to_remaining_voice_allowance(): void
+    {
+        config([
+            'billing.free_seconds' => 1800,
+            'voice.max_session_seconds' => 900,
+        ]);
+
+        $user = User::factory()->create(['target_language' => 'en']);
+        $card = $this->readyCardFor($user);
+        VoiceSession::factory()->for($user)->for($card, 'lessonCard')->create([
+            'status' => VoiceSessionStatus::Completed,
+            'duration_sec' => 1680,
+        ]);
+
+        Sanctum::actingAs($user);
+        $this->fakeLiveKit(agentJoins: true);
+
+        $this->graphQL(self::REQUEST_TOKEN, ['lessonCardId' => $card->getKey()])
+            ->assertGraphQLErrorFree();
+
+        $this->assertSame(120, $this->dispatchMetadata()['max_duration_sec']);
     }
 
     public function test_an_unknown_scenario_is_reported_as_scenario_not_found(): void
@@ -195,7 +220,7 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame('PRACTICE_SUBJECT_INVALID', $invalid->json('errors.0.extensions.code'));
     }
 
-    public function test_an_active_lesson_does_not_block_or_get_returned_for_a_scenario_start(): void
+    public function test_an_active_lesson_blocks_starting_a_parallel_scenario_session(): void
     {
         $user = User::factory()->create(['target_language' => 'en']);
         $card = $this->readyCardFor($user);
@@ -207,21 +232,13 @@ class StartVoiceSessionTest extends TestCase
 
         $response = $this->graphQL(self::REQUEST_TOKEN, ['scenarioCode' => 'free_talk']);
 
-        $response->assertGraphQLErrorFree();
-
-        // Idempotency is per subject: the live lesson is not the scenario's
-        // current session, so a new scenario room is opened beside it.
-        $this->assertNotSame((string) $lesson->getKey(), $response->json('data.requestVoiceToken.id'));
-        $this->assertSame(2, VoiceSession::query()->count());
+        $this->assertSame('VOICE_SESSION_ALREADY_ACTIVE', $response->json('errors.0.extensions.code'));
+        $this->assertSame(1, VoiceSession::query()->count());
         $this->assertSame(VoiceSessionStatus::Active, $lesson->fresh()->status);
-
-        $scenario = VoiceSession::query()->latest('id')->firstOrFail();
-        $this->assertSame('free_talk', $scenario->scenario_code);
-        $this->assertNull($scenario->lesson_card_id);
-        $this->assertSame(VoiceSessionStatus::Active, $scenario->status);
+        Http::assertNothingSent();
     }
 
-    public function test_an_active_scenario_does_not_block_or_get_returned_for_a_lesson_start(): void
+    public function test_an_active_scenario_blocks_starting_a_parallel_lesson_session(): void
     {
         $user = User::factory()->create(['target_language' => 'en']);
         $card = $this->readyCardFor($user);
@@ -233,15 +250,10 @@ class StartVoiceSessionTest extends TestCase
 
         $response = $this->graphQL(self::REQUEST_TOKEN, ['lessonCardId' => $card->getKey()]);
 
-        $response->assertGraphQLErrorFree();
-
-        $this->assertNotSame((string) $scenarioSession->getKey(), $response->json('data.requestVoiceToken.id'));
-        $this->assertSame(2, VoiceSession::query()->count());
+        $this->assertSame('VOICE_SESSION_ALREADY_ACTIVE', $response->json('errors.0.extensions.code'));
+        $this->assertSame(1, VoiceSession::query()->count());
         $this->assertSame(VoiceSessionStatus::Active, $scenarioSession->fresh()->status);
-
-        $lesson = VoiceSession::query()->latest('id')->firstOrFail();
-        $this->assertSame($card->getKey(), $lesson->lesson_card_id);
-        $this->assertNull($lesson->scenario_code);
+        Http::assertNothingSent();
     }
 
     public function test_the_daily_quota_is_shared_between_lessons_and_scenarios(): void
@@ -301,6 +313,27 @@ class StartVoiceSessionTest extends TestCase
         $session->refresh();
         $this->assertSame(VoiceSessionStatus::Completed, $session->status);
         $this->assertSame(480, $session->duration_sec);
+    }
+
+    public function test_unverified_user_cannot_start_any_voice_session_kind(): void
+    {
+        $user = User::factory()->unverified()->create(['target_language' => 'en']);
+        $card = $this->readyCardFor($user);
+        Sanctum::actingAs($user);
+
+        foreach ([
+            ['lessonCardId' => $card->getKey()],
+            ['scenarioCode' => 'free_talk'],
+            ['assessment' => true],
+        ] as $variables) {
+            $response = $this->graphQL(self::REQUEST_TOKEN, $variables);
+
+            $response->assertGraphQLErrorMessage('Email verification is required before starting a voice session.');
+            $this->assertSame('EMAIL_VERIFICATION_REQUIRED', $response->json('errors.0.extensions.code'));
+        }
+
+        $this->assertSame(0, VoiceSession::query()->count());
+        Http::assertNothingSent();
     }
 
     private function scenario(string $code): ScenarioContent

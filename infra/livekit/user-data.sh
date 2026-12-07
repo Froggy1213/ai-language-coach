@@ -18,8 +18,8 @@ echo "=== Starting LiveKit Server Node Bootstrap $(date -u) ==="
 LIVEKIT_DOMAIN="${LIVEKIT_DOMAIN}"
 LIVEKIT_NODE_IP="${LIVEKIT_NODE_IP}"
 VOICE_WEBHOOK_URL="${VOICE_WEBHOOK_URL}"
-LIVEKIT_API_KEY="${LIVEKIT_API_KEY}"
-LIVEKIT_API_SECRET="${LIVEKIT_API_SECRET}"
+LIVEKIT_SECRET_ARN="${LIVEKIT_SECRET_ARN}"
+AWS_REGION="${AWS_REGION}"
 STOP_GRACE_PERIOD="${STOP_GRACE_PERIOD}"
 ADMIN_EMAIL="${ADMIN_EMAIL}"
 
@@ -36,7 +36,17 @@ apt-get install -y --no-install-recommends \
     lsb-release \
     certbot \
     openssl \
-    jq
+    jq \
+    unzip
+
+# Install AWS CLI v2 if not already present (used to fetch LiveKit API secrets from Secrets Manager)
+if ! command -v aws >/dev/null 2>&1; then
+    ARCH="$(uname -m)"
+    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${ARCH}.zip" -o /tmp/awscliv2.zip
+    unzip -q /tmp/awscliv2.zip -d /tmp
+    /tmp/aws/install
+    rm -rf /tmp/aws /tmp/awscliv2.zip
+fi
 
 # Install official Docker repository
 mkdir -p /etc/apt/keyrings
@@ -97,6 +107,19 @@ chmod +x /etc/letsencrypt/renewal-hooks/deploy/livekit-sync-certs.sh
 # ------------------------------------------------------------------------------
 # 3. LiveKit Server & Caddy TLS Proxy Configuration (/opt/livekit/*)
 # ------------------------------------------------------------------------------
+# Restrict default permissions before handling secrets or writing config files.
+umask 077
+
+LIVEKIT_SECRET_JSON="$(aws secretsmanager get-secret-value \
+    --region "$AWS_REGION" \
+    --secret-id "$LIVEKIT_SECRET_ARN" \
+    --query SecretString \
+    --output text)"
+
+LIVEKIT_API_KEY="$(printf '%s' "$LIVEKIT_SECRET_JSON" | jq -er '.LIVEKIT_API_KEY')"
+LIVEKIT_API_SECRET="$(printf '%s' "$LIVEKIT_SECRET_JSON" | jq -er '.LIVEKIT_API_SECRET')"
+unset LIVEKIT_SECRET_JSON
+
 cat << EOF > /opt/livekit/Caddyfile
 {
 	auto_https off

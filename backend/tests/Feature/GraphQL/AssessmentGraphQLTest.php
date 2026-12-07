@@ -343,6 +343,57 @@ class AssessmentGraphQLTest extends TestCase
             ->assertJsonPath('data.me.latestAssessment', null);
     }
 
+    public function test_unverified_users_cannot_presign_or_submit_assessments(): void
+    {
+        $user = User::factory()->unverified()->create();
+        Sanctum::actingAs($user);
+
+        $presign = $this->graphQL(self::PRESIGN, ['contentType' => 'audio/webm']);
+        $this->assertSame('EMAIL_VERIFICATION_REQUIRED', $presign->json('errors.0.extensions.code'));
+
+        $submit = $this->graphQL(self::SUBMIT, [
+            'audioUrl' => "https://coach-audio.s3.amazonaws.com/assessments/{$user->id}/a.webm",
+        ]);
+        $this->assertSame('EMAIL_VERIFICATION_REQUIRED', $submit->json('errors.0.extensions.code'));
+        $this->assertDatabaseCount('assessments', 0);
+    }
+
+    public function test_users_without_voice_consent_cannot_presign_assessment_uploads(): void
+    {
+        $user = User::factory()->create(['voice_consent_at' => null]);
+        Sanctum::actingAs($user);
+
+        $presign = $this->graphQL(self::PRESIGN, ['contentType' => 'audio/webm']);
+        $this->assertSame('VOICE_CONSENT_REQUIRED', $presign->json('errors.0.extensions.code'));
+    }
+
+    public function test_daily_quotas_cap_assessment_upload_urls_and_submissions(): void
+    {
+        config([
+            'voice.daily_assessment_upload_url_limit' => 2,
+            'voice.daily_assessment_submit_limit' => 1,
+        ]);
+
+        Queue::fake();
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->graphQL(self::PRESIGN, ['contentType' => 'audio/webm'])->assertGraphQLErrorFree();
+        $this->graphQL(self::PRESIGN, ['contentType' => 'audio/webm'])->assertGraphQLErrorFree();
+        $blockedUpload = $this->graphQL(self::PRESIGN, ['contentType' => 'audio/webm']);
+        $this->assertSame('ASSESSMENT_UPLOAD_DAILY_LIMIT_REACHED', $blockedUpload->json('errors.0.extensions.code'));
+
+        Assessment::factory()->for($user)->create([
+            'status' => AssessmentStatus::Done,
+            'created_at' => now(),
+        ]);
+
+        $fileUrl = $this->fakeUpload($user, sizeBytes: 2048);
+        $blockedSubmit = $this->graphQL(self::SUBMIT, ['audioUrl' => $fileUrl]);
+        $this->assertSame('ASSESSMENT_DAILY_LIMIT_REACHED', $blockedSubmit->json('errors.0.extensions.code'));
+        Queue::assertNothingPushed();
+    }
+
     private function fakeUpload(User $user, int $sizeBytes, string $contentType = 'audio/webm'): string
     {
         $fileUrl = "https://coach-audio.s3.amazonaws.com/assessments/{$user->id}/recording.webm";

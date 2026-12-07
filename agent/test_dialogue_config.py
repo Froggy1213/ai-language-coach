@@ -24,6 +24,7 @@ except ImportError:
 from agent import (
     ALLOW_SLOW_DIALOGUE_ENV,
     KNOWN_DIALOGUE_PROVIDERS,
+    LLM_MAX_COMPLETION_TOKENS_ENV,
     LLM_REASONING_EFFORT_ENV,
     _env_per_language,
     _language_code,
@@ -262,6 +263,25 @@ class TestDialogueReasoningEffort(unittest.TestCase):
         kwargs = self.llm_kwargs({"GROQ_API_KEY": "gsk-test", LLM_REASONING_EFFORT_ENV: "high"})
 
         self.assertEqual("high", kwargs["reasoning_effort"])
+
+    def test_max_completion_tokens_defaults_and_can_be_overridden_within_bounds(self):
+        default_kwargs = self.llm_kwargs({"GROQ_API_KEY": "gsk-test"})
+        self.assertEqual(250, default_kwargs["max_completion_tokens"])
+
+        custom_kwargs = self.llm_kwargs(
+            {"GROQ_API_KEY": "gsk-test", LLM_MAX_COMPLETION_TOKENS_ENV: "180"}
+        )
+        self.assertEqual(180, custom_kwargs["max_completion_tokens"])
+
+        low_kwargs = self.llm_kwargs(
+            {"GROQ_API_KEY": "gsk-test", LLM_MAX_COMPLETION_TOKENS_ENV: "1"}
+        )
+        self.assertEqual(16, low_kwargs["max_completion_tokens"])
+
+        high_kwargs = self.llm_kwargs(
+            {"GROQ_API_KEY": "gsk-test", LLM_MAX_COMPLETION_TOKENS_ENV: "99999"}
+        )
+        self.assertEqual(4096, high_kwargs["max_completion_tokens"])
 
 
 class TestSlowProviderGuard(unittest.TestCase):

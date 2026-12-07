@@ -1173,6 +1173,7 @@ class TestCreateLlm(unittest.TestCase):
                 model="openai/gpt-oss-120b",
                 base_url="https://api.groq.com/openai/v1",
                 api_key="gsk-groq-789",
+                max_completion_tokens=250,
                 reasoning_effort="low",
             )
 
@@ -1193,6 +1194,7 @@ class TestCreateLlm(unittest.TestCase):
                 model="deepseek-chat",
                 base_url="https://api.deepseek.com",
                 api_key="dsk-test-123",
+                max_completion_tokens=250,
             )
 
     @patch("dialogue.HAS_OPENAI", True)
@@ -1212,6 +1214,7 @@ class TestCreateLlm(unittest.TestCase):
                 model="gpt-4o-mini",
                 base_url=None,
                 api_key="sk-openai-456",
+                max_completion_tokens=250,
             )
 
     @patch("dialogue.HAS_OPENAI", True)
@@ -1229,6 +1232,7 @@ class TestCreateLlm(unittest.TestCase):
                 model="llama-3.3-70b-versatile",
                 base_url="https://api.groq.com/openai/v1",
                 api_key="gsk-groq-789",
+                max_completion_tokens=250,
                 reasoning_effort="low",
             )
 
@@ -1249,6 +1253,7 @@ class TestCreateLlm(unittest.TestCase):
                 model="deepseek-chat",
                 base_url="https://custom.deepseek.com/v1",
                 api_key="universal-key-000",
+                max_completion_tokens=250,
             )
 
     @patch("dialogue.HAS_OPENAI", True)

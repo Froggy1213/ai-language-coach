@@ -23,6 +23,8 @@ What each module owns:
     worker.py          the worker pool the deployment configured
 """
 
+from urllib.parse import urlparse
+
 if __package__:  # imported as `agent.agent` (repo-root tooling, the benchmarks)
     from . import observability, settings
 else:  # run as a flat script: `python agent.py start` (the container layout)
@@ -112,6 +114,7 @@ KNOWN_DIALOGUE_PROVIDERS = dialogue.KNOWN_DIALOGUE_PROVIDERS
 SLOW_DIALOGUE_PROVIDERS = dialogue.SLOW_DIALOGUE_PROVIDERS
 ALLOW_SLOW_DIALOGUE_ENV = dialogue.ALLOW_SLOW_DIALOGUE_ENV
 LLM_REASONING_EFFORT_ENV = dialogue.LLM_REASONING_EFFORT_ENV
+LLM_MAX_COMPLETION_TOKENS_ENV = dialogue.LLM_MAX_COMPLETION_TOKENS_ENV
 assert_dialogue_provider_is_suitable = dialogue.assert_dialogue_provider_is_suitable
 _reasoning_effort_for = dialogue._reasoning_effort_for
 create_llm = dialogue.create_llm
@@ -119,9 +122,58 @@ create_llm = dialogue.create_llm
 build_turn_handling = turn_handling.build_turn_handling
 
 VOICE_MAX_SESSION_SECONDS = session.VOICE_MAX_SESSION_SECONDS
+VOICE_IDLE_TIMEOUT_SECONDS = session.VOICE_IDLE_TIMEOUT_SECONDS
+VOICE_MAX_HISTORY_MESSAGES = session.VOICE_MAX_HISTORY_MESSAGES
+VOICE_MAX_TURNS = session.VOICE_MAX_TURNS
 _wait_for_learner = session._wait_for_learner
 entrypoint = session.entrypoint
 prewarm = session.prewarm
+
+# Committed local-dev defaults from backend/config/dev-defaults.php.
+# Refused at worker startup whenever APP_ENV=production (M9).
+_DEV_DEFAULT_LIVEKIT_API_SECRET = "99fed3cd67e98cae5fa57a9aec3818d317f5e8a54f67c87e"
+_DEV_DEFAULT_VOICE_INTERNAL_SECRET = "82cba8627ffb6407e152a3baa17f586b85f213cacb9b55b9"
+
+
+def assert_production_config() -> None:
+    """Refuse to start in production with missing/dev-default secrets or an invalid backend URL (M9)."""
+    app_env = (_env_str("APP_ENV", "") or "").lower()
+    if app_env != "production":
+        return
+
+    violations = []
+
+    voice_secret = _env_str("VOICE_INTERNAL_SECRET", "") or ""
+    if not voice_secret:
+        violations.append("VOICE_INTERNAL_SECRET must be set in production")
+    elif voice_secret == _DEV_DEFAULT_VOICE_INTERNAL_SECRET:
+        violations.append("VOICE_INTERNAL_SECRET must not use the committed dev default in production")
+
+    livekit_secret = _env_str("LIVEKIT_API_SECRET", "") or ""
+    if not livekit_secret:
+        violations.append("LIVEKIT_API_SECRET must be set in production")
+    elif livekit_secret == _DEV_DEFAULT_LIVEKIT_API_SECRET:
+        violations.append("LIVEKIT_API_SECRET must not use the committed dev default in production")
+
+    backend_url = _env_str("BACKEND_INTERNAL_URL", "") or ""
+    if not backend_url:
+        violations.append("BACKEND_INTERNAL_URL must be set in production")
+    else:
+        parsed = urlparse(backend_url)
+        hostname = (parsed.hostname or "").lower()
+        if parsed.scheme not in {"http", "https"} or not hostname:
+            violations.append(
+                f"BACKEND_INTERNAL_URL must be a valid http:// or https:// URL (got {backend_url!r})"
+            )
+        elif hostname == "host.docker.internal":
+            violations.append(
+                "BACKEND_INTERNAL_URL must not point to host.docker.internal in production"
+            )
+
+    if violations:
+        raise RuntimeError(
+            "Production startup sanity check failed: " + "; ".join(violations)
+        )
 
 # `WorkerOptions` is part of this module's surface because `build_worker_options`
 # returns one and callers assert on the pool it describes; the SDK itself is
@@ -133,6 +185,7 @@ build_worker_options = worker.build_worker_options
 def main() -> None:
     """Register the worker with LiveKit and run the pool the deployment configured."""
     init_sentry()
+    assert_production_config()
     agent_name = _env_str("VOICE_AGENT_NAME", "ai-language-coach")
     logger.info("Registering LiveKit worker with agent_name='%s'", agent_name)
     livekit_compat.cli.run_app(build_worker_options())

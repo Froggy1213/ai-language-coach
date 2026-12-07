@@ -14,11 +14,11 @@ from typing import Any, Dict, Optional
 if __package__:  # imported as `agent.dialogue`
     from .livekit_compat import HAS_OPENAI, openai
     from .observability import logger
-    from .settings import _env_bool, _env_str
+    from .settings import _env_bool, _env_int, _env_str
 else:  # run as a flat script: `python agent.py`, the container layout, the tests
     from livekit_compat import HAS_OPENAI, openai
     from observability import logger
-    from settings import _env_bool, _env_str
+    from settings import _env_bool, _env_int, _env_str
 
 
 # The dialogue model is chosen in the benchmark (benchmarks/README.md), and the
@@ -69,6 +69,13 @@ ALLOW_SLOW_DIALOGUE_ENV = "ALLOW_SLOW_DIALOGUE_LLM"
 #: `_reasoning_effort_for` for why it is not an empty string.
 LLM_REASONING_EFFORT_ENV = "LLM_REASONING_EFFORT"
 
+#: Hard upper bound on completion tokens per dialogue turn (M8) so a single
+#: adversarial or runaway turn cannot drain LLM/TTS budget.
+LLM_MAX_COMPLETION_TOKENS_ENV = "LLM_MAX_COMPLETION_TOKENS"
+DEFAULT_LLM_MAX_COMPLETION_TOKENS = 250
+MIN_LLM_MAX_COMPLETION_TOKENS = 16
+MAX_LLM_MAX_COMPLETION_TOKENS = 4096
+
 
 def assert_dialogue_provider_is_suitable(provider: str) -> None:
     """
@@ -82,6 +89,7 @@ def assert_dialogue_provider_is_suitable(provider: str) -> None:
     """
     if provider not in SLOW_DIALOGUE_PROVIDERS:
         return
+
 
     if _env_bool(ALLOW_SLOW_DIALOGUE_ENV, False):
         logger.warning(
@@ -128,6 +136,28 @@ def _reasoning_effort_for(provider: str) -> Optional[str]:
     return "low" if provider == "groq" else None
 
 
+def _max_completion_tokens() -> int:
+    """Resolve and clamp the per-turn completion token cap."""
+    value = _env_int(LLM_MAX_COMPLETION_TOKENS_ENV, DEFAULT_LLM_MAX_COMPLETION_TOKENS)
+    if value < MIN_LLM_MAX_COMPLETION_TOKENS:
+        logger.warning(
+            "Clamping %s=%d to minimum %d",
+            LLM_MAX_COMPLETION_TOKENS_ENV,
+            value,
+            MIN_LLM_MAX_COMPLETION_TOKENS,
+        )
+        return MIN_LLM_MAX_COMPLETION_TOKENS
+    if value > MAX_LLM_MAX_COMPLETION_TOKENS:
+        logger.warning(
+            "Clamping %s=%d to maximum %d",
+            LLM_MAX_COMPLETION_TOKENS_ENV,
+            value,
+            MAX_LLM_MAX_COMPLETION_TOKENS,
+        )
+        return MAX_LLM_MAX_COMPLETION_TOKENS
+    return value
+
+
 def _dialogue_llm(
     provider: str,
     model_name: Optional[str],
@@ -149,6 +179,7 @@ def _dialogue_llm(
         # client at nowhere, so the vendor endpoint is better left implicit.
         "base_url": base_url or defaults.get("base_url") or None,
         "api_key": api_key,
+        "max_completion_tokens": _max_completion_tokens(),
     }
     reasoning_effort = _reasoning_effort_for(provider)
     if reasoning_effort is not None:
@@ -271,9 +302,14 @@ def create_llm():
 
 __all__ = [
     "ALLOW_SLOW_DIALOGUE_ENV",
+    "DEFAULT_LLM_MAX_COMPLETION_TOKENS",
     "KNOWN_DIALOGUE_PROVIDERS",
+    "LLM_MAX_COMPLETION_TOKENS_ENV",
     "LLM_REASONING_EFFORT_ENV",
+    "MAX_LLM_MAX_COMPLETION_TOKENS",
+    "MIN_LLM_MAX_COMPLETION_TOKENS",
     "SLOW_DIALOGUE_PROVIDERS",
+    "_max_completion_tokens",
     "_reasoning_effort_for",
     "assert_dialogue_provider_is_suitable",
     "create_llm",

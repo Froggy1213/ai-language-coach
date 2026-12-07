@@ -2,14 +2,25 @@
 
 namespace Tests\Feature\GraphQL;
 
+use App\GraphQL\Mutations\ResetPassword;
+use App\GraphQL\Mutations\UpdatePassword;
 use App\Models\User;
+use App\Notifications\PasswordChangedNotification;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailNotification;
 use App\Support\EmailVerificationToken;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Laravel\Sanctum\Sanctum;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Nuwave\Lighthouse\Testing\MakesGraphQLRequests;
 use Tests\TestCase;
 
@@ -260,11 +271,12 @@ class AuthGraphQLTest extends TestCase
         $user = User::factory()->create([
             'name' => 'Old Name',
             'email' => 'old@example.com',
+            'password' => 'secret-password',
             'email_verified_at' => now(),
         ]);
         Sanctum::actingAs($user);
 
-        // Updating only name while keeping the same email succeeds.
+        // Updating only name while keeping the same email succeeds without currentPassword.
         $this->graphQL(/** @lang GraphQL */ '
             mutation ($name: String!, $email: String!) {
                 updateProfile(name: $name, email: $email) {
@@ -284,10 +296,10 @@ class AuthGraphQLTest extends TestCase
         $user->refresh();
         $this->assertNotNull($user->email_verified_at);
 
-        // Changing email updates it and clears email_verified_at.
+        // Changing email updates it and clears email_verified_at when currentPassword matches.
         $this->graphQL(/** @lang GraphQL */ '
-            mutation ($name: String!, $email: String!) {
-                updateProfile(name: $name, email: $email) {
+            mutation ($name: String!, $email: String!, $currentPassword: String) {
+                updateProfile(name: $name, email: $email, currentPassword: $currentPassword) {
                     id
                     name
                     email
@@ -296,6 +308,7 @@ class AuthGraphQLTest extends TestCase
         ', [
             'name' => 'New Name',
             'email' => 'new@example.com',
+            'currentPassword' => 'secret-password',
         ], [], self::SPA_HEADERS)
             ->assertGraphQLErrorFree()
             ->assertJsonPath('data.updateProfile.name', 'New Name')
@@ -305,6 +318,47 @@ class AuthGraphQLTest extends TestCase
         $this->assertSame('New Name', $user->name);
         $this->assertSame('new@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_update_profile_requires_valid_current_password_when_changing_email(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Original Name',
+            'email' => 'original@example.com',
+            'password' => 'secret-password',
+            'email_verified_at' => now(),
+        ]);
+        Sanctum::actingAs($user);
+
+        $mutation = /** @lang GraphQL */ '
+            mutation ($name: String!, $email: String!, $currentPassword: String) {
+                updateProfile(name: $name, email: $email, currentPassword: $currentPassword) {
+                    id
+                    email
+                }
+            }
+        ';
+
+        // Missing currentPassword is rejected.
+        $missing = $this->graphQL($mutation, [
+            'name' => 'Original Name',
+            'email' => 'hijacked@example.com',
+        ], [], self::SPA_HEADERS);
+
+        $this->assertSame('PASSWORD_MISMATCH', $missing->json('errors.0.extensions.code'));
+        $this->assertSame('original@example.com', $user->fresh()->email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+
+        // Wrong currentPassword is rejected.
+        $wrong = $this->graphQL($mutation, [
+            'name' => 'Original Name',
+            'email' => 'hijacked@example.com',
+            'currentPassword' => 'wrong-password',
+        ], [], self::SPA_HEADERS);
+
+        $this->assertSame('PASSWORD_MISMATCH', $wrong->json('errors.0.extensions.code'));
+        $this->assertSame('original@example.com', $user->fresh()->email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
     public function test_update_profile_rejects_duplicate_email_from_another_user(): void
@@ -415,6 +469,7 @@ class AuthGraphQLTest extends TestCase
         $user = User::factory()->create([
             'name' => 'Old Name',
             'email' => 'same@example.com',
+            'password' => 'secret-password',
             'email_verified_at' => now(),
         ]);
         Sanctum::actingAs($user);
@@ -437,8 +492,8 @@ class AuthGraphQLTest extends TestCase
 
         // Changing the email clears verification and sends the verification mail to the new address.
         $this->graphQL(/** @lang GraphQL */ '
-            mutation ($name: String!, $email: String!) {
-                updateProfile(name: $name, email: $email) {
+            mutation ($name: String!, $email: String!, $currentPassword: String) {
+                updateProfile(name: $name, email: $email, currentPassword: $currentPassword) {
                     id
                     email
                     emailVerifiedAt
@@ -447,6 +502,7 @@ class AuthGraphQLTest extends TestCase
         ', [
             'name' => 'New Name',
             'email' => 'changed@example.com',
+            'currentPassword' => 'secret-password',
         ], [], self::SPA_HEADERS)
             ->assertGraphQLErrorFree()
             ->assertJsonPath('data.updateProfile.email', 'changed@example.com')
@@ -718,5 +774,248 @@ class AuthGraphQLTest extends TestCase
             'password' => 'short',
         ], [], self::SPA_HEADERS)
             ->assertGraphQLValidationKeys(['password']);
+    }
+
+    public function test_reset_password_dispatches_event_invalidates_database_sessions_and_notifies_user(): void
+    {
+        Notification::fake();
+        Event::fake([PasswordReset::class]);
+        config()->set('session.driver', 'database');
+
+        $user = User::factory()->create([
+            'email' => 'session-reset@example.com',
+            'password' => 'old-password',
+        ]);
+        $token = $user->createToken('mobile-device');
+
+        DB::table('sessions')->insert([
+            [
+                'id' => 'sess-user-1',
+                'user_id' => $user->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'Test',
+                'payload' => base64_encode('a:0:{}'),
+                'last_activity' => now()->timestamp,
+            ],
+            [
+                'id' => 'sess-user-2',
+                'user_id' => $user->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'Test',
+                'payload' => base64_encode('a:0:{}'),
+                'last_activity' => now()->timestamp,
+            ],
+        ]);
+
+        $capturedToken = Password::createToken($user);
+
+        $result = app(ResetPassword::class)(null, [
+            'token' => $capturedToken,
+            'email' => $user->email,
+            'password' => 'new-secret-password',
+        ]);
+
+        $this->assertTrue($result);
+
+        Event::assertDispatched(PasswordReset::class, fn (PasswordReset $event): bool => $event->user->is($user));
+        Notification::assertSentTo($user, PasswordChangedNotification::class);
+        $this->assertDatabaseMissing('sessions', ['id' => 'sess-user-1']);
+        $this->assertDatabaseMissing('sessions', ['id' => 'sess-user-2']);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+    }
+
+    public function test_update_password_invalidates_other_database_sessions_and_notifies_user(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create([
+            'password' => 'old-secret',
+            'remember_token' => 'initial-remember-token',
+        ]);
+        $apiToken = $user->createToken('api-client');
+        Password::createToken($user);
+        Sanctum::actingAs($user);
+
+        $session = app('session')->driver('array');
+        $session->start();
+        $currentSessionId = $session->getId();
+        request()->setLaravelSession($session);
+
+        config()->set('session.driver', 'database');
+
+        DB::table('sessions')->insert([
+            [
+                'id' => $currentSessionId,
+                'user_id' => $user->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'CurrentDevice',
+                'payload' => base64_encode('a:0:{}'),
+                'last_activity' => now()->timestamp,
+            ],
+            [
+                'id' => 'other-device-session',
+                'user_id' => $user->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'OtherDevice',
+                'payload' => base64_encode('a:0:{}'),
+                'last_activity' => now()->timestamp,
+            ],
+        ]);
+
+        $context = new class($user) implements GraphQLContext
+        {
+            public function __construct(private readonly User $user) {}
+
+            public function user(): ?Authenticatable
+            {
+                return $this->user;
+            }
+
+            public function setUser(?Authenticatable $user): void {}
+
+            public function request(): ?Request
+            {
+                return request();
+            }
+        };
+
+        $result = app(UpdatePassword::class)(null, [
+            'currentPassword' => 'old-secret',
+            'newPassword' => 'new-secret-123',
+        ], $context);
+
+        $this->assertTrue($result);
+        Notification::assertSentTo($user, PasswordChangedNotification::class);
+        $this->assertDatabaseMissing('sessions', ['id' => 'other-device-session']);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $apiToken->accessToken->id]);
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertNotSame('initial-remember-token', $user->fresh()->remember_token);
+        $this->assertNotSame($currentSessionId, $session->getId());
+    }
+
+    public function test_login_is_throttled_per_normalized_email_across_distinct_ips(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'victim@example.com',
+            'password' => 'secret-password',
+        ]);
+
+        $mutation = /** @lang GraphQL */ '
+            mutation ($email: String!, $password: String!) {
+                login(email: $email, password: $password) { id }
+            }
+        ';
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])
+                ->graphQL($mutation, [
+                    'email' => $i % 2 === 0 ? 'VICTIM@EXAMPLE.COM' : 'victim@example.com',
+                    'password' => 'wrong-password',
+                ], [], self::SPA_HEADERS)
+                ->assertGraphQLValidationError('email', __('auth.failed'));
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.99'])
+            ->graphQL($mutation, [
+                'email' => '  victim@example.com  ',
+                'password' => 'secret-password',
+            ], [], self::SPA_HEADERS)
+            ->assertGraphQLErrorMessage('Rate limit for Mutation.login exceeded. Try again later.');
+    }
+
+    public function test_send_email_verification_notification_returns_mail_delivery_failed_on_transport_error(): void
+    {
+        Mail::extend('failing', fn (): mixed => throw new \RuntimeException('Mail transport failed'));
+        config()->set('mail.mailers.failing', ['transport' => 'failing']);
+        config()->set('mail.default', 'failing');
+
+        $unverified = User::factory()->unverified()->create();
+        Sanctum::actingAs($unverified);
+
+        $response = $this->graphQL(/** @lang GraphQL */ '
+            mutation {
+                sendEmailVerificationNotification
+            }
+        ', [], [], self::SPA_HEADERS);
+
+        $this->assertSame('MAIL_DELIVERY_FAILED', $response->json('errors.0.extensions.code'));
+    }
+
+    public function test_forgot_password_returns_true_even_when_mail_transport_throws(): void
+    {
+        Mail::extend('failing', fn (): mixed => throw new \RuntimeException('Mail transport failed'));
+        config()->set('mail.mailers.failing', ['transport' => 'failing']);
+        config()->set('mail.default', 'failing');
+
+        $user = User::factory()->create(['email' => 'resilient@example.com']);
+
+        $this->graphQL(/** @lang GraphQL */ '
+            mutation ($email: String!) {
+                forgotPassword(email: $email)
+            }
+        ', [
+            'email' => $user->email,
+        ], [], self::SPA_HEADERS)
+            ->assertGraphQLErrorFree()
+            ->assertJsonPath('data.forgotPassword', true);
+    }
+
+    public function test_update_profile_treats_email_case_insensitively(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create([
+            'name' => 'Same User',
+            'email' => 'CaseTest@Example.com',
+            'email_verified_at' => now(),
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->graphQL(/** @lang GraphQL */ '
+            mutation ($name: String!, $email: String!) {
+                updateProfile(name: $name, email: $email) {
+                    id
+                    email
+                    emailVerifiedAt
+                }
+            }
+        ', [
+            'name' => 'Same User',
+            'email' => 'casetest@example.com',
+        ], [], self::SPA_HEADERS)
+            ->assertGraphQLErrorFree()
+            ->assertJsonPath('data.updateProfile.email', 'casetest@example.com');
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        Notification::assertNothingSent();
+    }
+
+    public function test_japanese_notification_templates_contain_no_english_boilerplate(): void
+    {
+        config()->set('app.name', 'Kirie');
+        config()->set('app.frontend_url', 'https://app.example.com');
+
+        $user = User::factory()->make([
+            'id' => 42,
+            'name' => '花子',
+            'email' => 'hanako@example.com',
+        ]);
+
+        $notifications = [
+            new VerifyEmailNotification,
+            new ResetPasswordNotification('test-reset-token'),
+            new PasswordChangedNotification,
+        ];
+
+        foreach ($notifications as $notification) {
+            $html = (string) $notification->toMail($user)->render();
+
+            $this->assertStringContainsString('花子さん、こんにちは。', $html);
+            $this->assertStringContainsString('Kirie チーム', $html);
+            $this->assertStringNotContainsString("If you're having trouble clicking", $html);
+            $this->assertStringNotContainsString('Regards', $html);
+            $this->assertStringNotContainsString('All rights reserved', $html);
+        }
     }
 }

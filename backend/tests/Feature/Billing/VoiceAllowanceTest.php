@@ -331,6 +331,23 @@ class VoiceAllowanceTest extends TestCase
         $this->assertTrue($paidResponse->json('errors.0.extensions.hasSubscription'));
     }
 
+    public function test_in_flight_sessions_reserve_the_full_session_limit_immediately(): void
+    {
+        $this->freezeTime();
+
+        // A freshly created pending/active session with 0s elapsed still reserves
+        // the full max_session_seconds (900s) so parallel starts cannot overspend.
+        VoiceSession::factory()->for($this->user)->for($this->card, 'lessonCard')->create([
+            'status' => VoiceSessionStatus::Active,
+            'duration_sec' => null,
+            'created_at' => now(),
+        ]);
+
+        $allowance = $this->allowance();
+        $this->assertSame(900, $allowance->usedSeconds);
+        $this->assertSame(900, $allowance->remainingSeconds());
+    }
+
     private function allowance(): VoiceAllowance
     {
         return $this->app->make(VoiceAllowanceResolver::class)->for($this->user->refresh());

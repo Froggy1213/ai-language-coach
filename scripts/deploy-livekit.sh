@@ -33,6 +33,7 @@ Options:
 Environment variables:
   LIVEKIT_HOST                Default target host if --host is omitted
   SSH_KEY_PATH                Default SSH key path if --key is omitted
+  LIVEKIT_SSH_KNOWN_HOSTS     Path to known_hosts file for SSH host-key verification
 
 Examples:
   # Deploy via SSH:
@@ -117,7 +118,14 @@ if [[ "$DRY_RUN" == "true" ]]; then
 fi
 
 if [[ "$METHOD" == "ssh" ]]; then
-    SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
+    SSH_OPTS=(-o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+    if [[ -n "${LIVEKIT_SSH_KNOWN_HOSTS:-}" ]]; then
+        if [[ ! -f "$LIVEKIT_SSH_KNOWN_HOSTS" ]]; then
+            echo "Error: LIVEKIT_SSH_KNOWN_HOSTS file not found: $LIVEKIT_SSH_KNOWN_HOSTS" >&2
+            exit 1
+        fi
+        SSH_OPTS+=(-o "UserKnownHostsFile=$LIVEKIT_SSH_KNOWN_HOSTS")
+    fi
     if [[ -n "$SSH_KEY" ]]; then
         SSH_OPTS+=(-i "$SSH_KEY")
     elif [[ -n "${SSH_KEY_PATH:-}" ]]; then

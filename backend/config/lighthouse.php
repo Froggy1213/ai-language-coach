@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use App\GraphQL\Subscriptions\SubscriptionRouter as AssessmentSubscriptionRouter;
+use App\Http\Middleware\RejectGraphQLBatching;
 use GraphQL\Error\DebugFlag;
 use GraphQL\Validator\Rules\DisableIntrospection;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
@@ -64,6 +65,14 @@ return [
             // Logs in a user if they are authenticated. In contrast to Laravel's 'auth'
             // middleware, this delegates auth and permission checks to the field level.
             AttemptAuthentication::class,
+
+            // Route-level rate limit ceiling across all GraphQL traffic. Runs
+            // after AttemptAuthentication so authenticated users are keyed by
+            // user ID rather than sharing an IP bucket.
+            'throttle:graphql',
+
+            // Reject JSON-array HTTP batch payloads; the SPA only sends single operations.
+            RejectGraphQLBatching::class,
 
             // Logs every incoming GraphQL query.
             // Nuwave\Lighthouse\Http\Middleware\LogGraphQLQueries::class,
@@ -150,8 +159,13 @@ return [
     'query_cache' => [
         /*
          * Setting to true enables query caching.
+         *
+         * Defaults to false: in `opcache` mode Lighthouse writes one PHP file
+         * per unique incoming query string before `@guard` or `@throttle` runs,
+         * allowing unauthenticated requests with unique queries to exhaust disk
+         * and OPcache memory.
          */
-        'enable' => env('LIGHTHOUSE_QUERY_CACHE_ENABLE', true),
+        'enable' => env('LIGHTHOUSE_QUERY_CACHE_ENABLE', false),
 
         /*
          * Configures which mechanism to use for the query cache.

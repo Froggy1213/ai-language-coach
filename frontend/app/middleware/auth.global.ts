@@ -1,4 +1,4 @@
-const GUEST_ONLY_ROUTES = ['login', 'register', 'forgot-password', 'reset-password']
+const GUEST_ONLY_ROUTES = ['login', 'register', 'forgot-password']
 const PUBLIC_ROUTES = ['index', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email', 'pricing', 'privacy', 'terms', 'tokushoho']
 
 /**

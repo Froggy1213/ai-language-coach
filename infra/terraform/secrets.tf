@@ -8,22 +8,27 @@
 #
 # Key                      Purpose                                          Consumed By
 # ------------------------ ------------------------------------------------ ------------------------------
-# APP_KEY                  Laravel AES-256 session & cookie encryption      laravel-app, horizon, reverb
-# DB_PASSWORD              MySQL database user password                     laravel-app, horizon
-# REVERB_APP_ID            Reverb application identifier                    laravel-app, reverb, web
-# REVERB_APP_KEY           Reverb client authorization key                  laravel-app, reverb, web
-# REVERB_APP_SECRET        Reverb broadcast HMAC secret                     laravel-app, reverb
+# APP_KEY                  Laravel AES-256 session & cookie encryption      laravel-app, horizon, scheduler, migration
+# DB_PASSWORD              MySQL database user password                     laravel-app, horizon, scheduler, migration
+# REDIS_PASSWORD           ElastiCache Redis AUTH token                     laravel-app, horizon, reverb, scheduler, migration
+# REVERB_APP_ID            Reverb application identifier                    laravel-app, horizon, reverb, web
+# REVERB_APP_KEY           Reverb client authorization key                  laravel-app, horizon, reverb, web
+# REVERB_APP_SECRET        Reverb broadcast HMAC secret                     laravel-app, horizon, reverb
 # LIVEKIT_API_KEY          LiveKit Twirp/access token signing key (>=32b)   laravel-app, voice-agent, LiveKit
 # LIVEKIT_API_SECRET       LiveKit token signing secret (decision 25, >=32c)laravel-app, voice-agent, LiveKit
 # VOICE_INTERNAL_SECRET    Shared secret for /api/internal/sessions/*       laravel-app, voice-agent
-# DEEPGRAM_API_KEY         Deepgram Nova-3 streaming & batch STT            horizon-worker, voice-agent
-# DEEPSEEK_API_KEY         DeepSeek LLM for CEFR and mistake analysis       horizon-worker, voice-agent
+# DEEPGRAM_API_KEY         Deepgram Nova-3 streaming & batch STT            laravel-app, horizon-worker, voice-agent
+# DEEPSEEK_API_KEY         DeepSeek LLM for CEFR and mistake analysis       laravel-app, horizon-worker, voice-agent
 # RESEND_API_KEY           Resend HTTP API key for transactional email      laravel-app, horizon-worker
 # GROQ_API_KEY             Fast dialogue LLM (chosen by latency benchmark)  voice-agent-worker
 # CEREBRAS_API_KEY         Alternative fast dialogue LLM                    voice-agent-worker
 # CARTESIA_API_KEY         Cartesia Sonic streaming TTS                     voice-agent-worker
 # OPENAI_API_KEY           Fallback conversational LLM and TTS              voice-agent-worker
 # SENTRY_DSN               Sentry error telemetry (Laravel & Python)        all services
+#
+# Secret: "${var.name_prefix}/livekit-secrets" (dedicated JSON secret for LiveKit EC2 node)
+# Contains only LIVEKIT_API_KEY and LIVEKIT_API_SECRET so the LiveKit instance role
+# never receives access to app_secrets (DB_PASSWORD, STRIPE_SECRET, APP_KEY, etc.).
 #
 # ECS Consumption Pattern:
 # Fargate task definitions inject each secret via `valueFrom: "${secret_arn}:<KEY>::"`.
@@ -94,6 +99,31 @@ resource "random_password" "voice_internal_secret" {
   special = false
 }
 
+# ElastiCache Redis AUTH token (16-128 printable ASCII chars, no /, ", @, or spaces)
+resource "random_password" "redis_auth_token" {
+  length  = 48
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "livekit_secrets" {
+  name                    = "${var.name_prefix}/livekit-secrets"
+  description             = "Dedicated LiveKit API credentials for the standalone LiveKit EC2 node"
+  recovery_window_in_days = var.protect_data ? 7 : 0
+
+  tags = {
+    Name = "${var.name_prefix}-livekit-secrets"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "livekit_secrets" {
+  secret_id = aws_secretsmanager_secret.livekit_secrets.id
+
+  secret_string = jsonencode({
+    LIVEKIT_API_KEY    = random_string.livekit_api_key.result
+    LIVEKIT_API_SECRET = random_password.livekit_api_secret.result
+  })
+}
+
 resource "aws_secretsmanager_secret" "app_secrets" {
   name                    = "${var.name_prefix}/app-secrets"
   description             = "Production application credentials for AI Language Coach services"
@@ -110,6 +140,7 @@ resource "aws_secretsmanager_secret_version" "app_secrets" {
   secret_string = jsonencode({
     APP_KEY               = "base64:${random_id.app_key_bytes.b64_std}"
     DB_PASSWORD           = random_password.db_password.result
+    REDIS_PASSWORD        = random_password.redis_auth_token.result
     REVERB_APP_ID         = random_string.reverb_app_id.result
     REVERB_APP_KEY        = random_string.reverb_app_key.result
     REVERB_APP_SECRET     = random_password.reverb_app_secret.result

@@ -49,8 +49,15 @@ class _FakeHttpSession:
         self.calls = []
         self.closed = False
 
-    def post(self, url, json=None, headers=None, timeout=None):
-        self.calls.append({"url": url, "json": json, "headers": headers})
+    def post(self, url, json=None, headers=None, timeout=None, allow_redirects=None):
+        self.calls.append(
+            {
+                "url": url,
+                "json": json,
+                "headers": headers,
+                "allow_redirects": allow_redirects,
+            }
+        )
         outcome = self._outcomes.pop(0)
         if isinstance(outcome, BaseException):
             raise outcome
@@ -112,6 +119,7 @@ class TestReportSessionComplete(unittest.TestCase):
         self.assertEqual(fake_http.calls[0]["url"], "http://backend:8000/api/internal/sessions/99/complete")
         self.assertEqual(fake_http.calls[0]["json"], payload)
         self.assertEqual(fake_http.calls[0]["headers"]["X-Internal-Secret"], "test-secret")
+        self.assertIs(fake_http.calls[0]["allow_redirects"], False)
 
     def test_does_not_retry_on_422(self):
         fake_http = _FakeHttpSession([_FakeHttpResponse(422, "Invalid")])

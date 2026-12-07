@@ -190,6 +190,13 @@ x-laravel-environment: &laravel-environment
   PRIVACY_TRANSCRIPT_RETENTION_DAYS: ${PRIVACY_TRANSCRIPT_RETENTION_DAYS:-90}
   PRIVACY_ORPHAN_AUDIO_RETENTION_DAYS: ${PRIVACY_ORPHAN_AUDIO_RETENTION_DAYS:-7}
 
+  # Transactional mail & frontend link targets (verification, password reset).
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Kirie}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+
 services:
   mysql:
     image: mysql:8.4

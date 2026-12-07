@@ -5,6 +5,7 @@ namespace App\Observability;
 use Sentry\Breadcrumb;
 use Sentry\Event;
 use Sentry\EventHint;
+use Sentry\UserDataBag;
 
 /**
  * Redacts learner speech transcripts, practice prompts, and corrections from
@@ -25,6 +26,7 @@ final class SentryEventScrubber
      */
     private const array SENSITIVE_KEYS = [
         'transcript',
+        'dialogue',
         'practice_prompt',
         'practiceprompt',
         'user_utterance',
@@ -56,8 +58,15 @@ final class SentryEventScrubber
         'userprompt',
         'authorization',
         'cookie',
+        'set_cookie',
         'x_internal_secret',
+        'x_xsrf_token',
+        'x_csrf_token',
         'stripe_signature',
+        'stripe_secret',
+        'api_key',
+        'access_token',
+        'client_secret',
     ];
 
     public static function scrubEvent(Event $event, ?EventHint $hint = null): ?Event
@@ -82,6 +91,33 @@ final class SentryEventScrubber
             /** @var array<string, mixed> $scrubbedRequest */
             $scrubbedRequest = self::scrubValue($request);
             $event->setRequest($scrubbedRequest);
+        }
+
+        $tags = $event->getTags();
+        if ($tags !== []) {
+            $scrubbedTags = [];
+            foreach ($tags as $tagKey => $tagValue) {
+                $scrubbedTags[$tagKey] = self::isSensitiveKey((string) $tagKey)
+                    ? self::REDACTED
+                    : self::scrubText((string) $tagValue);
+            }
+            $event->setTags($scrubbedTags);
+        }
+
+        $user = $event->getUser();
+        if ($user instanceof UserDataBag) {
+            $user->setEmail(null);
+            $user->setIpAddress(null);
+            $user->setUsername(null);
+
+            foreach ($user->getMetadata() as $key => $value) {
+                $scrubbed = self::isSensitiveKey((string) $key)
+                    ? self::REDACTED
+                    : self::scrubValue($value);
+                $user->setMetadata((string) $key, $scrubbed);
+            }
+
+            $event->setUser($user);
         }
 
         $breadcrumbs = $event->getBreadcrumbs();
@@ -129,13 +165,20 @@ final class SentryEventScrubber
     public static function scrubText(string $text): string
     {
         $keys = implode('|', array_map(
-            static fn (string $key): string => preg_quote($key, '/'),
+            static fn (string $key): string => str_replace('_', '[_-]', preg_quote($key, '/')),
             self::SENSITIVE_KEYS,
         ));
 
-        $pattern = '/(?i)("(?:'.$keys.')"\s*:\s*)(?:"(?:\\\\.|[^"\\\\])*"|[^,}\s]+)/';
+        $pattern = '/(?i)("(?:'.$keys.')"\s*:\s*)(?<val>'
+            .'"(?:\\\\.|[^"\\\\])*"'
+            .'|\[(?:\s*(?&val)(?:\s*,\s*(?&val))*\s*)?\]'
+            .'|\{(?:\s*"(?:\\\\.|[^"\\\\])*"\s*:\s*(?&val)(?:\s*,\s*"(?:\\\\.|[^"\\\\])*"\s*:\s*(?&val))*\s*)?\}'
+            .'|[^,}\]\s]+'
+            .')/';
 
-        return (string) preg_replace($pattern, '$1"[REDACTED]"', $text);
+        $scrubbed = preg_replace($pattern, '$1"[REDACTED]"', $text);
+
+        return is_string($scrubbed) ? $scrubbed : $text;
     }
 
     public static function scrubBreadcrumb(Breadcrumb $breadcrumb): ?Breadcrumb

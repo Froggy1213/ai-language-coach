@@ -25,6 +25,9 @@ final class SubscriptionRouter
         $router->post('graphql/subscriptions/auth', [
             'as' => 'lighthouse.subscriptions.auth',
             'uses' => SubscriptionController::class.'@authorize',
-        ])->middleware([EnsureFrontendRequestsAreStateful::class]);
+        ])->middleware([
+            EnsureFrontendRequestsAreStateful::class,
+            'throttle:graphql-subscriptions-auth',
+        ]);
     }
 }

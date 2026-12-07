@@ -76,6 +76,9 @@ x-prod-laravel-environment: &prod-laravel-environment
   # Database credentials (the mysql service is created from the same variables).
   DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
 
+  # Redis authentication (enforced by the redis service below via --requirepass).
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+
   # Stripe billing. Optional: without keys the app still boots and the pricing
   # screen still lists plans, but checkout answers BILLING_NOT_CONFIGURED and
   # the webhook endpoint returns 503. The prices themselves live in
@@ -144,6 +147,7 @@ x-prod-laravel-environment: &prod-laravel-environment
   LIGHTHOUSE_BROADCASTER: reverb
   LIGHTHOUSE_SUBSCRIPTION_STORAGE: redis
   LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL: ${LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL:-3600}
+  LIGHTHOUSE_QUERY_CACHE_ENABLE: "false"
   LIGHTHOUSE_QUERY_CACHE_MODE: opcache
 
   # Error tracking and metrics: inert while the DSN is empty.
@@ -163,6 +167,18 @@ x-prod-laravel-service: &prod-laravel-service
   environment: *prod-laravel-environment
 
 services:
+  redis:
+    logging: *prod-logging
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   # ---------------------------------------------------------------------------
   # `!override` because the base file makes the API wait for `minio` and
   # `livekit` to be *healthy* before it starts, and a deployment usually has
@@ -191,7 +207,32 @@ services:
     <<: *prod-laravel-service
 
   reverb:
-    <<: *prod-laravel-service
+    logging: *prod-logging
+    # Scoped environment (!override drops inherited dev secrets from docker-compose.yml):
+    # Reverb only needs WebSocket + Redis credentials, never DB_PASSWORD, APP_KEY,
+    # STRIPE_SECRET, DEEPGRAM_API_KEY, DEEPSEEK_API_KEY, RESEND_API_KEY, or LIVEKIT_API_SECRET.
+    environment: !override
+      APP_NAME: ${APP_NAME:-Kirie}
+      APP_ENV: production
+      APP_DEBUG: "false"
+      LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SESSION_SECURE_COOKIE: "true"
+      CORS_ALLOWED_ORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN, e.g. coach.example.com}
+      REVERB_ALLOWED_ORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN, e.g. coach.example.com}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      BROADCAST_CONNECTION: reverb
+      REVERB_APP_ID: ${REVERB_APP_ID:?set REVERB_APP_ID}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:?set REVERB_APP_KEY}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?set REVERB_APP_SECRET}
+      REVERB_HOST: reverb
+      REVERB_PORT: 8081
+      REVERB_SCHEME: http
+      SENTRY_LARAVEL_DSN: ${SENTRY_LARAVEL_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
 
   web:
     environment:

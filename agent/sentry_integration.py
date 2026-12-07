@@ -49,7 +49,45 @@ SENSITIVE_KEYS = {
     "raw_content",
     "parts",
     "tx",
+    # Credentials, headers, DSNs, prompts, and raw text (H3)
+    "authorization",
+    "headers",
+    "dsn",
+    "raw_text",
+    "instructions",
+    "greeting_text",
 }
+
+# Substring patterns for secret/credential key names (H3).
+# Any normalized key containing one of these substrings is redacted unless it
+# is explicitly listed in SAFE_TELEMETRY_KEYS below.
+SENSITIVE_KEY_SUBSTRINGS = (
+    "secret",
+    "key",
+    "token",
+)
+
+# Non-sensitive latency/usage telemetry keys that happen to contain "token".
+SAFE_TELEMETRY_KEYS = {
+    "llm_first_token",
+    "llm_first_token_ms",
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "max_completion_tokens",
+}
+
+
+def _is_sensitive_key(key: Any) -> bool:
+    """Return True if a dictionary key may hold learner speech, prompts, or secrets."""
+    k_normalized = str(key).lower().replace("-", "_").replace(" ", "_")
+    if k_normalized in SENSITIVE_KEYS:
+        return True
+    if k_normalized in SAFE_TELEMETRY_KEYS:
+        return False
+    if k_normalized.endswith("_dsn"):
+        return True
+    return any(sub in k_normalized for sub in SENSITIVE_KEY_SUBSTRINGS)
 
 _sentry_initialized = False
 
@@ -96,8 +134,7 @@ def _scrub_data(data: Any, max_string_length: int = MAX_STRING_LENGTH) -> Any:
     if isinstance(data, dict):
         scrubbed = {}
         for k, v in data.items():
-            k_normalized = str(k).lower().replace("-", "_").replace(" ", "_")
-            if k_normalized in SENSITIVE_KEYS:
+            if _is_sensitive_key(k):
                 scrubbed[k] = REDACTED_SENTINEL
             else:
                 scrubbed[k] = _scrub_data(v, max_string_length)
@@ -162,6 +199,8 @@ def init_sentry(force: bool = False) -> bool:
     - traces_sample_rate defaults to 0.0 (errors only, which is the honest default
       until someone chooses to pay for traces), overridable via SENTRY_TRACES_SAMPLE_RATE.
     - send_default_pii is explicitly False.
+    - include_local_variables is explicitly False so stack frame locals cannot leak
+      secrets or learner speech (H3).
     - before_send is wired to the privacy scrubber (scrub_event).
     """
     global _sentry_initialized
@@ -200,6 +239,7 @@ def init_sentry(force: bool = False) -> bool:
             release=release,
             traces_sample_rate=traces_sample_rate,
             send_default_pii=False,
+            include_local_variables=False,
             before_send=scrub_event,
         )
         _sentry_initialized = True

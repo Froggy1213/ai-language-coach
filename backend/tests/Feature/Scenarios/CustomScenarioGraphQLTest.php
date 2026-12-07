@@ -268,4 +268,79 @@ class CustomScenarioGraphQLTest extends TestCase
 
         $this->assertDatabaseMissing('custom_scenarios', ['id' => $scenario->id]);
     }
+
+    public function test_unverified_user_cannot_draft_a_custom_scenario_and_daily_quota_is_enforced(): void
+    {
+        $unverified = User::factory()->unverified()->create(['target_language' => 'en']);
+        Sanctum::actingAs($unverified);
+
+        $unverifiedResponse = $this->graphQL(/** @lang GraphQL */ '
+            mutation ($prompt: String!) {
+                draftCustomScenario(prompt: $prompt) { code }
+            }
+        ', ['prompt' => 'Ordering coffee at a cafe']);
+
+        $this->assertSame('EMAIL_VERIFICATION_REQUIRED', $unverifiedResponse->json('errors.0.extensions.code'));
+
+        config(['voice.daily_scenario_draft_limit' => 1]);
+        StructuredAnonymousAgent::fake([self::aiDraftPayload()]);
+
+        $verified = User::factory()->create(['target_language' => 'en']);
+        Sanctum::actingAs($verified);
+
+        $this->graphQL(/** @lang GraphQL */ '
+            mutation ($prompt: String!) {
+                draftCustomScenario(prompt: $prompt) { code }
+            }
+        ', ['prompt' => 'Ordering coffee at a cafe'])->assertGraphQLErrorFree();
+
+        $blocked = $this->graphQL(/** @lang GraphQL */ '
+            mutation ($prompt: String!) {
+                draftCustomScenario(prompt: $prompt) { code }
+            }
+        ', ['prompt' => 'Checking into a hotel']);
+
+        $this->assertSame('SCENARIO_DRAFT_DAILY_LIMIT_REACHED', $blocked->json('errors.0.extensions.code'));
+    }
+
+    public function test_confirm_custom_scenario_strips_newlines_and_control_characters(): void
+    {
+        $user = User::factory()->create(['target_language' => 'en', 'current_level' => CefrLevel::B1]);
+        $draft = CustomScenario::factory()->for($user)->unconfirmed()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->graphQL(/** @lang GraphQL */ '
+            mutation ($input: ConfirmCustomScenarioInput!) {
+                confirmCustomScenario(input: $input) {
+                    title
+                    setting
+                    usefulPhrases
+                }
+            }
+        ', [
+            'input' => [
+                'code' => $draft->code,
+                'title' => "Laptop\nreplacement\x00at store",
+                'summary' => "Ask for\r\na replacement.",
+                'level' => 'B1',
+                'register' => 'neutral',
+                'setting' => "Service\tdesk\nShinjuku",
+                'aiRole' => 'Store manager',
+                'learnerRole' => 'Customer',
+                'learnerGoal' => 'Get a replacement',
+                'usefulPhrases' => [
+                    "Line one\nline two",
+                    "Phrase\x07two",
+                    'Phrase three',
+                ],
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame('Laptop replacementat store', $response->json('data.confirmCustomScenario.title'));
+        $this->assertSame('Service desk Shinjuku', $response->json('data.confirmCustomScenario.setting'));
+        $this->assertSame(
+            ['Line one line two', 'Phrasetwo', 'Phrase three'],
+            $response->json('data.confirmCustomScenario.usefulPhrases'),
+        );
+    }
 }

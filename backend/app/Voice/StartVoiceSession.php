@@ -48,6 +48,13 @@ final class StartVoiceSession
         $user = $context->user();
         assert($user instanceof User);
 
+        if (! $user->hasVerifiedEmail()) {
+            throw new Error(
+                'Email verification is required before starting a voice session.',
+                extensions: ['code' => 'EMAIL_VERIFICATION_REQUIRED'],
+            );
+        }
+
         if (! $user->hasGivenVoiceConsent()) {
             throw new Error(
                 'Voice consent is required before starting a session.',

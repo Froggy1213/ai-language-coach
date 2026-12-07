@@ -75,8 +75,27 @@ resource "aws_iam_role_policy_attachment" "ecs_execution_secrets" {
   policy_arn = aws_iam_policy.ecs_secrets_access.arn
 }
 
-resource "aws_iam_role" "ecs_task_role" {
-  name = "${var.name_prefix}-ecs-task-role"
+resource "aws_iam_role" "ecs_laravel_task_role" {
+  name = "${var.name_prefix}-ecs-laravel-task-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ecs-tasks.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+# Minimal empty task role (no S3 or CloudWatch permissions) for services that
+# require no AWS API access at runtime (web, reverb, voice-agent-worker).
+resource "aws_iam_role" "ecs_minimal_task_role" {
+  name = "${var.name_prefix}-ecs-minimal-task-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -122,7 +141,7 @@ resource "aws_iam_policy" "ecs_task_s3_policy" {
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_task_s3" {
-  role       = aws_iam_role.ecs_task_role.name
+  role       = aws_iam_role.ecs_laravel_task_role.name
   policy_arn = aws_iam_policy.ecs_task_s3_policy.arn
 }
 
@@ -149,7 +168,7 @@ resource "aws_iam_policy" "ecs_task_cloudwatch_metrics" {
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_task_cloudwatch_metrics" {
-  role       = aws_iam_role.ecs_task_role.name
+  role       = aws_iam_role.ecs_laravel_task_role.name
   policy_arn = aws_iam_policy.ecs_task_cloudwatch_metrics.arn
 }
 
@@ -204,6 +223,7 @@ locals {
     { name = "DB_PORT", value = "3306" },
     { name = "DB_DATABASE", value = var.db_name },
     { name = "DB_USERNAME", value = var.db_username },
+    { name = "MYSQL_ATTR_SSL_CA", value = "/etc/ssl/certs/rds-global-bundle.pem" },
     { name = "REDIS_SCHEME", value = "tls" },
     { name = "REDIS_HOST", value = aws_elasticache_replication_group.main.primary_endpoint_address },
     { name = "REDIS_PORT", value = "6379" },
@@ -224,6 +244,7 @@ locals {
     # learner who closes the tab unsubscribes from nothing, so without the TTL
     # those keys are never reclaimed. Matches the local default (backend/.env).
     { name = "LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL", value = "3600" },
+    { name = "LIGHTHOUSE_QUERY_CACHE_ENABLE", value = "false" },
     { name = "LIGHTHOUSE_QUERY_CACHE_MODE", value = "opcache" },
     { name = "LIGHTHOUSE_MAX_QUERY_DEPTH", value = "10" },
     { name = "LIGHTHOUSE_MAX_QUERY_COMPLEXITY", value = "50" },
@@ -263,9 +284,39 @@ locals {
     { name = "MAIL_FROM_NAME", value = "Kirie" }
   ]
 
-  laravel_secret_keys = [
+  # Non-mail Laravel environment for DB-only roles (scheduler, migration) that do
+  # not send transactional emails and therefore must not receive RESEND_API_KEY.
+  laravel_no_mail_env = [
+    for e in local.laravel_common_env : (
+      e.name == "MAIL_MAILER" ? { name = "MAIL_MAILER", value = "log" } : e
+    )
+  ]
+
+  # Scoped environment for Reverb (WebSocket server only: no DB, S3, Stripe,
+  # LiveKit, or mail credentials). SESSION_SECURE_COOKIE and CORS_ALLOWED_ORIGINS
+  # satisfy ProductionSanityCheck on boot.
+  reverb_env = [
+    { name = "APP_NAME", value = "Kirie" },
+    { name = "APP_ENV", value = var.environment },
+    { name = "APP_DEBUG", value = "false" },
+    { name = "LOG_CHANNEL", value = "stderr" },
+    { name = "LOG_LEVEL", value = "info" },
+    { name = "SESSION_SECURE_COOKIE", value = "true" },
+    { name = "CORS_ALLOWED_ORIGINS", value = "https://${var.app_domain}" },
+    { name = "REVERB_ALLOWED_ORIGINS", value = "https://${var.app_domain}" },
+    { name = "REDIS_SCHEME", value = "tls" },
+    { name = "REDIS_HOST", value = aws_elasticache_replication_group.main.primary_endpoint_address },
+    { name = "REDIS_PORT", value = "6379" },
+    { name = "BROADCAST_CONNECTION", value = "reverb" },
+    { name = "REVERB_HOST", value = "reverb.${aws_service_discovery_private_dns_namespace.internal.name}" },
+    { name = "REVERB_PORT", value = "8081" },
+    { name = "REVERB_SCHEME", value = "http" }
+  ]
+
+  laravel_app_secret_keys = [
     "APP_KEY",
     "DB_PASSWORD",
+    "REDIS_PASSWORD",
     "REVERB_APP_ID",
     "REVERB_APP_KEY",
     "REVERB_APP_SECRET",
@@ -286,8 +337,57 @@ locals {
     "STRIPE_PRICE_PRO_YEARLY"
   ]
 
-  laravel_secrets = [
-    for k in local.laravel_secret_keys : {
+  laravel_app_secrets = [
+    for k in local.laravel_app_secret_keys : {
+      name      = k
+      valueFrom = "${local.secret_arn}:${k}::"
+    }
+  ]
+
+  horizon_secret_keys = [
+    "APP_KEY",
+    "DB_PASSWORD",
+    "REDIS_PASSWORD",
+    "REVERB_APP_ID",
+    "REVERB_APP_KEY",
+    "REVERB_APP_SECRET",
+    "DEEPGRAM_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "RESEND_API_KEY",
+    "SENTRY_DSN"
+  ]
+
+  horizon_secrets = [
+    for k in local.horizon_secret_keys : {
+      name      = k
+      valueFrom = "${local.secret_arn}:${k}::"
+    }
+  ]
+
+  reverb_secret_keys = [
+    "REDIS_PASSWORD",
+    "REVERB_APP_ID",
+    "REVERB_APP_KEY",
+    "REVERB_APP_SECRET",
+    "SENTRY_DSN"
+  ]
+
+  reverb_secrets = [
+    for k in local.reverb_secret_keys : {
+      name      = k
+      valueFrom = "${local.secret_arn}:${k}::"
+    }
+  ]
+
+  db_worker_secret_keys = [
+    "APP_KEY",
+    "DB_PASSWORD",
+    "REDIS_PASSWORD",
+    "SENTRY_DSN"
+  ]
+
+  db_worker_secrets = [
+    for k in local.db_worker_secret_keys : {
       name      = k
       valueFrom = "${local.secret_arn}:${k}::"
     }
@@ -342,14 +442,20 @@ resource "aws_ecs_task_definition" "laravel_app" {
   cpu                      = "512"
   memory                   = "1024"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_laravel_task_role.arn
 
   container_definitions = jsonencode([
     {
       name        = "api"
       image       = "${aws_ecr_repository.repos["api"].repository_url}:${var.image_tag}"
       essential   = true
+      user        = "www-data"
       stopTimeout = 60
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
       portMappings = [
         {
           containerPort = 8080
@@ -357,7 +463,7 @@ resource "aws_ecs_task_definition" "laravel_app" {
         }
       ]
       environment = local.laravel_common_env
-      secrets     = local.laravel_secrets
+      secrets     = local.laravel_app_secrets
       healthCheck = {
         command     = ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/up || exit 1"]
         interval    = 15
@@ -402,7 +508,7 @@ resource "aws_ecs_task_definition" "horizon_worker" {
   cpu                      = "512"
   memory                   = "1024"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_laravel_task_role.arn
 
   container_definitions = jsonencode([
     {
@@ -412,8 +518,13 @@ resource "aws_ecs_task_definition" "horizon_worker" {
       user        = "www-data"
       command     = ["php", "artisan", "horizon"]
       stopTimeout = 120 # Fargate caps stopTimeout at 120s; the 300s job timeout cannot be drained on this launch type, so an in-flight job is retried instead (see the note at the top of this file)
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
       environment = local.laravel_common_env
-      secrets     = local.laravel_secrets
+      secrets     = local.horizon_secrets
       healthCheck = {
         command     = ["CMD-SHELL", "php artisan horizon:status || exit 1"]
         interval    = 30
@@ -450,7 +561,7 @@ resource "aws_ecs_task_definition" "reverb" {
   cpu                      = "256"
   memory                   = "512"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_minimal_task_role.arn
 
   container_definitions = jsonencode([
     {
@@ -460,14 +571,19 @@ resource "aws_ecs_task_definition" "reverb" {
       user        = "www-data"
       command     = ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8081"]
       stopTimeout = 60
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
       portMappings = [
         {
           containerPort = 8081
           protocol      = "tcp"
         }
       ]
-      environment = local.laravel_common_env
-      secrets     = local.laravel_secrets
+      environment = local.reverb_env
+      secrets     = local.reverb_secrets
       healthCheck = {
         # Decision 34: Probe socket on port 8081 (wget / fails because root is 404)
         command     = ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 8081) ? 0 : 1);'"]
@@ -521,7 +637,7 @@ resource "aws_ecs_task_definition" "scheduler" {
   cpu                      = "256"
   memory                   = "512"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_laravel_task_role.arn
 
   container_definitions = jsonencode([
     {
@@ -531,8 +647,13 @@ resource "aws_ecs_task_definition" "scheduler" {
       user        = "www-data"
       command     = ["php", "artisan", "schedule:work"]
       stopTimeout = 60
-      environment = local.laravel_common_env
-      secrets     = local.laravel_secrets
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
+      environment = local.laravel_no_mail_env
+      secrets     = local.db_worker_secrets
       healthCheck = {
         command     = ["CMD-SHELL", "pgrep -f 'artisan schedule:work' > /dev/null || exit 1"]
         interval    = 30
@@ -571,7 +692,7 @@ resource "aws_ecs_task_definition" "voice_agent_worker" {
   cpu                      = "1024"
   memory                   = "2048"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_minimal_task_role.arn
 
   container_definitions = jsonencode([
     {
@@ -580,6 +701,11 @@ resource "aws_ecs_task_definition" "voice_agent_worker" {
       essential   = true
       command     = ["python", "agent.py", "start"]
       stopTimeout = var.voice_agent_stop_timeout # Fargate cap; DRAIN_TIMEOUT_SECONDS is set below it so the worker exits before the SIGKILL
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
       portMappings = [
         {
           containerPort = 8081
@@ -690,13 +816,18 @@ resource "aws_ecs_task_definition" "web" {
   cpu                      = "256"
   memory                   = "512"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_minimal_task_role.arn
 
   container_definitions = jsonencode([
     {
       name      = "web"
       image     = "${aws_ecr_repository.repos["web"].repository_url}:${var.image_tag}"
       essential = true
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
       portMappings = [
         {
           containerPort = 3000
@@ -761,17 +892,22 @@ resource "aws_ecs_task_definition" "migration" {
   cpu                      = "256"
   memory                   = "512"
   execution_role_arn       = aws_iam_role.ecs_execution_role.arn
-  task_role_arn            = aws_iam_role.ecs_task_role.arn
+  task_role_arn            = aws_iam_role.ecs_laravel_task_role.arn
 
   container_definitions = jsonencode([
     {
-      name             = "migration"
-      image            = "${aws_ecr_repository.repos["api"].repository_url}:${var.image_tag}"
-      essential        = true
-      user             = "www-data"
-      command          = ["php", "artisan", "migrate", "--force"]
-      environment      = local.laravel_common_env
-      secrets          = local.laravel_secrets
+      name        = "migration"
+      image       = "${aws_ecr_repository.repos["api"].repository_url}:${var.image_tag}"
+      essential   = true
+      user        = "www-data"
+      command     = ["php", "artisan", "migrate", "--force"]
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
+      environment      = local.laravel_no_mail_env
+      secrets          = local.db_worker_secrets
       logConfiguration = local.log_configs["laravel-app"]
     }
   ])

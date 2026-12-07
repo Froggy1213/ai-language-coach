@@ -21,7 +21,6 @@ name: CD
 # Secrets:
 #   AWS_ROLE_TO_ASSUME       IAM Role ARN with OIDC trust policy for this repository
 #                            (e.g., arn:aws:iam::123456789012:role/github-actions-cd)
-#   LIVEKIT_SSH_PRIVATE_KEY  SSH private key authorized to connect to the LiveKit EC2 node
 #
 # Variables:
 #   AWS_DEPLOY_ENABLED       Set to `true` to arm this workflow. Until it is set, a
@@ -31,6 +30,7 @@ name: CD
 #   NAME_PREFIX              Prefix for ECR/ECS resources (default: ai-language-coach)
 #   APP_DOMAIN               Application domain (default: coach.example.com)
 #   LIVEKIT_HOST             LiveKit Elastic IP or domain (default: livekit.example.com)
+#   LIVEKIT_INSTANCE_ID      Optional EC2 instance ID for SSM deploy (auto-discovered by Name tag if unset)
 # ==============================================================================
 
 on:
@@ -45,8 +45,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write # Required for AWS OIDC federation
-  contents: read  # Required for actions/checkout
+  contents: read  # Least-privilege default; id-token: write is scoped to the deploy job only
 
 jobs:
   # The deployment is armed by a repository variable, not by the push itself, and
@@ -101,6 +100,9 @@ jobs:
     name: Production Deployment
     needs: guard
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for AWS OIDC federation
     environment:
       name: production
       url: https://${{ vars.APP_DOMAIN || 'coach.example.com' }}
@@ -119,14 +121,17 @@ jobs:
 
     steps:
       - name: Checkout repository
+        # TODO: pin to commit SHA
         uses: actions/checkout@v7
         with:
           ref: ${{ env.TARGET_SHA }}
 
       - name: Set up Docker Buildx
+        # TODO: pin to commit SHA
         uses: docker/setup-buildx-action@v3
 
       - name: Configure AWS Credentials (OIDC Role Assumption)
+        # TODO: pin to commit SHA
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -135,6 +140,7 @@ jobs:
 
       - name: Log in to Amazon ECR
         id: ecr-login
+        # TODO: pin to commit SHA
         uses: aws-actions/amazon-ecr-login@v2
 
       # ------------------------------------------------------------------------
@@ -145,6 +151,7 @@ jobs:
       # its own immutable `sha-<git-sha>` tag — never `:latest` — so every ECS
       # task definition revision pins an exact digest for deterministic rollbacks.
       - name: Build and Push API Image (covers laravel-app, horizon, reverb, scheduler, migrations)
+        # TODO: pin to commit SHA
         uses: docker/build-push-action@v6
         with:
           context: ./backend
@@ -156,6 +163,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Build and Push Web Image (Nuxt 4 Nitro)
+        # TODO: pin to commit SHA
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
@@ -167,6 +175,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Build and Push Voice Agent Image (Python livekit-agents)
+        # TODO: pin to commit SHA
         uses: docker/build-push-action@v6
         with:
           context: ./agent
@@ -268,25 +277,27 @@ jobs:
           echo "All ECS services are stable and healthy."
 
       # ------------------------------------------------------------------------
-      # 4. Deploy LiveKit EC2 Node with Native SIGTERM Drain
+      # 4. Deploy LiveKit EC2 Node with Native SIGTERM Drain (via AWS SSM)
       # ------------------------------------------------------------------------
       - name: Deploy LiveKit Node
         env:
-          SSH_KEY: ${{ secrets.LIVEKIT_SSH_PRIVATE_KEY }}
+          LIVEKIT_INSTANCE_ID: ${{ vars.LIVEKIT_INSTANCE_ID }}
         run: |
-          if [[ -z "$SSH_KEY" ]]; then
-            echo "Warning: LIVEKIT_SSH_PRIVATE_KEY is unset; skipping LiveKit node update step."
+          if [[ -z "$LIVEKIT_INSTANCE_ID" ]]; then
+            LIVEKIT_INSTANCE_ID=$(aws ec2 describe-instances \
+              --filters "Name=tag:Name,Values=${NAME_PREFIX}-livekit-server" "Name=instance-state-name,Values=running" \
+              --query 'Reservations[0].Instances[0].InstanceId' \
+              --output text)
+          fi
+
+          if [[ -z "$LIVEKIT_INSTANCE_ID" || "$LIVEKIT_INSTANCE_ID" == "None" ]]; then
+            echo "Warning: No running LiveKit EC2 instance found; skipping LiveKit node update step."
             exit 0
           fi
 
-          mkdir -p ~/.ssh
-          trap 'rm -f ~/.ssh/livekit_deploy.pem' EXIT
-          echo "$SSH_KEY" > ~/.ssh/livekit_deploy.pem
-          chmod 600 ~/.ssh/livekit_deploy.pem
-
           ./scripts/deploy-livekit.sh \
-            --host "${{ env.LIVEKIT_HOST }}" \
-            --key ~/.ssh/livekit_deploy.pem \
+            --host "$LIVEKIT_INSTANCE_ID" \
+            --method ssm \
             --drain-timeout 900
 
       # ------------------------------------------------------------------------

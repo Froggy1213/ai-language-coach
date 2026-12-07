@@ -55,6 +55,7 @@ export const errors = {
   passwordResetInvalid: '再設定リンクが無効か、有効期限が切れています。もう一度リクエストしてください。',
   emailVerificationInvalid: '確認リンクが無効です。設定画面から確認メールを再送してください。',
   emailVerificationExpired: '確認リンクの有効期限が切れています。設定画面から確認メールを再送してください。',
+  emailVerificationRequired: 'この機能を利用するには、メールアドレスの確認が必要です。受信トレイの確認リンクを開いてください。',
   voiceConsentRequired: '音声の録音と処理への同意が必要です。',
   scenarioDraftFailed: 'AIがお題を組み立てられませんでした。もう一度お試しください。',
   scenarioNotFound: '指定されたお題が見つかりません。',
@@ -67,6 +68,7 @@ export const errors = {
   lessonCardNotReady: 'このレッスンはまだ練習できません。',
   practiceSubjectInvalid: '会話を開始できませんでした。画面を読み直して、もう一度お試しください。',
   voiceStartFallback: '会話セッションを開始できませんでした。',
+  mailDeliveryFailed: 'メールを送信できませんでした。しばらくしてからもう一度お試しください。',
 } as const
 
 export const voice = {
@@ -107,7 +109,9 @@ export const forgotPassword = {
   email: 'メールアドレス',
   submit: '再設定メールを送信',
   pending: '送信しています…',
+  resendCooldown: (seconds: number) => `再送まであと${seconds}秒`,
   sentNotice: '入力されたメールアドレスが登録されている場合、再設定用のリンクを送信しました。受信トレイをご確認ください。',
+  spamHint: '届かない場合は、迷惑メールフォルダもご確認ください。数分経っても届かないときは再送できます。',
   backToLogin: 'ログインに戻る',
   error: '再設定メールを送信できませんでした。しばらくしてからお試しください。',
 } as const
@@ -115,6 +119,7 @@ export const forgotPassword = {
 export const resetPassword = {
   title: '新しいパスワードを設定',
   subtitle: '8文字以上の新しいパスワードを入力してください。',
+  targetEmail: '対象のメールアドレス',
   newPassword: '新しいパスワード',
   passwordHint: '8文字以上。',
   confirmPassword: '新しいパスワード（確認）',
@@ -133,11 +138,47 @@ export const verifyEmail = {
   invalidOrExpired: '確認リンクが無効か、有効期限が切れています。',
   resendCta: '確認メールを再送',
   resending: '送信しています…',
+  resendCooldown: (seconds: number) => `再送まであと${seconds}秒`,
   resent: '確認メールを送信しました。受信トレイをご確認ください。',
   resendError: '確認メールを送信できませんでした。しばらくしてからお試しください。',
   toHome: 'ホームへ進む',
   toLogin: 'ログインへ進む',
   toAccountSettings: 'アカウント設定へ',
+} as const
+
+export const emailVerificationBanner = {
+  badge: 'メール未確認',
+  message: (email: string) => `${email} はまだ確認されていません。受信トレイの確認リンクを開いてください。`,
+  resend: '確認メールを再送',
+  resending: '送信しています…',
+  resendCooldown: (seconds: number) => `再送まであと${seconds}秒`,
+  resent: '確認メールを送信しました。受信トレイをご確認ください。',
+  resendError: '確認メールを送信できませんでした。しばらくしてからお試しください。',
+  toAccountSettings: 'アカウント設定へ',
+  dismissLabel: 'メールアドレス確認のお知らせを閉じる',
+} as const
+
+export const emailVerificationGate = {
+  badge: 'メール未確認',
+  voice: {
+    title: '会話を始める前にメールアドレスの確認が必要です',
+    description: '音声会話を利用するには、登録したメールアドレスの確認を完了してください。確認メール内のリンクを開くとすぐに利用できます。',
+  },
+  billing: {
+    title: 'プランを申し込む前にメールアドレスの確認が必要です',
+    description: '有料プランのお申し込みには、登録したメールアドレスの確認が必要です。確認メール内のリンクを開いてからお手続きください。',
+  },
+  emailLabel: '確認対象のメールアドレス',
+  resend: '確認メールを再送',
+  resending: '送信しています…',
+  resendCooldown: (seconds: number) => `再送まであと${seconds}秒`,
+  resent: '確認メールを送信しました。受信トレイをご確認ください。',
+  resendError: '確認メールを送信できませんでした。しばらくしてからお試しください。',
+  recheck: '確認済みを再チェック',
+  rechecking: '確認しています…',
+  stillUnverified: 'まだ確認が完了していません。メール内のリンクを開いてからもう一度お試しください。',
+  recheckError: '確認状態を取得できませんでした。しばらくしてからお試しください。',
+  toAccountSettings: 'メールアドレスを変更する',
 } as const
 
 export const register = {
@@ -585,15 +626,19 @@ export const settings = {
   nameHint: 'ホーム画面の挨拶などに表示されます。',
   email: 'メールアドレス',
   emailHint: 'ログインとお知らせの宛先に使います。',
+  emailChangePasswordHint: 'メールアドレスを変更するには、現在のパスワードの入力が必要です。',
+  emailChangePasswordRequired: 'メールアドレスを変更する場合は、現在のパスワードを入力してください。',
   emailVerified: '確認済み',
   emailUnverified: '未確認',
   resendVerification: '確認メールを再送',
   resendingVerification: '送信しています…',
+  resendCooldown: (seconds: number) => `再送まであと${seconds}秒`,
   verificationSent: '確認メールを送信しました。受信トレイをご確認ください。',
   verificationSendError: '確認メールを送信できませんでした。しばらくしてからお試しください。',
   saveProfile: 'プロフィールを保存',
   savingProfile: '保存しています…',
   profileSaved: 'プロフィールを更新しました。',
+  profileSavedWithVerification: 'プロフィールを更新し、新しいメールアドレス宛に確認メールを送信しました。受信トレイをご確認ください。',
   profileError: 'プロフィールを更新できませんでした。',
   learningSection: '学習',
   language: '学習中の言語',

@@ -23,6 +23,8 @@ import { common, lesson } from '~/constants/strings'
 const route = useRoute()
 const { user } = useAuth()
 
+const emailUnverified = computed(() => Boolean(user.value && !user.value.emailVerifiedAt))
+
 const consentOpen = ref(false)
 const limitOpen = ref(false)
 
@@ -132,7 +134,7 @@ async function finish(): Promise<void> {
 }
 
 function begin(): void {
-  if (!card.value) {
+  if (!card.value || emailUnverified.value) {
     return
   }
 
@@ -221,7 +223,11 @@ const ended = computed(() => status.value === 'ended')
       </div>
 
       <template v-else>
-        <div class="py-2">
+        <div v-if="emailUnverified" class="py-2">
+          <EmailVerificationGate context="voice" />
+        </div>
+
+        <div v-else class="py-2">
           <ConversationStage
             :state="orbState"
             :energy="energy"
