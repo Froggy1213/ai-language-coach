@@ -30,7 +30,8 @@ class ProductionSanityCheck
     }
 
     /**
-     * Ensure RESEND_API_KEY is configured when MAIL_MAILER=resend in production.
+     * Ensure outbound mail is configured for non-console production API requests
+     * and RESEND_API_KEY is present when MAIL_MAILER=resend.
      *
      * @throws RuntimeException
      */
@@ -38,6 +39,14 @@ class ProductionSanityCheck
     {
         $app = $app ?? app();
         $mailer = (string) $app['config']->get('mail.default', '');
+
+        if (! $app->runningInConsole() && $mailer === 'log') {
+            throw new RuntimeException(
+                'Production sanity check failed: MAIL_MAILER must not be log in production. '.
+                'The log mailer writes verification and password reset emails to logs instead of delivering them to learners. '.
+                'Set MAIL_MAILER=resend (or another live transport) in your production environment.'
+            );
+        }
 
         if ($mailer === 'resend' && trim((string) $app['config']->get('services.resend.key', '')) === '') {
             throw new RuntimeException(
@@ -68,7 +77,9 @@ class ProductionSanityCheck
     }
 
     /**
-     * Ensure APP_KEY, LIVEKIT_API_SECRET, and VOICE_INTERNAL_SECRET do not match committed development defaults.
+     * Ensure APP_KEY, LIVEKIT_API_SECRET, VOICE_INTERNAL_SECRET, and Reverb credentials
+     * do not match committed development defaults, and required voice secrets are present
+     * for non-console production requests.
      *
      * @throws RuntimeException
      */
@@ -87,6 +98,13 @@ class ProductionSanityCheck
         }
 
         $livekitSecret = (string) $app['config']->get('voice.livekit.api_secret', '');
+        if (! $app->runningInConsole() && trim($livekitSecret) === '') {
+            throw new RuntimeException(
+                'Production sanity check failed: LIVEKIT_API_SECRET must be configured in production. '.
+                'Without it, LiveKit access tokens cannot be minted and room webhooks fail verification. '.
+                'Configure LIVEKIT_API_SECRET in your production secrets manager.'
+            );
+        }
         if ($livekitSecret !== '' && in_array($livekitSecret, $knownDefaults, true)) {
             throw new RuntimeException(
                 'Production sanity check failed: LIVEKIT_API_SECRET matches a committed development default from docker-compose.yml. '.
@@ -96,12 +114,46 @@ class ProductionSanityCheck
         }
 
         $voiceSecret = (string) $app['config']->get('voice.internal_secret', '');
+        if (! $app->runningInConsole() && trim($voiceSecret) === '') {
+            throw new RuntimeException(
+                'Production sanity check failed: VOICE_INTERNAL_SECRET must be configured in production. '.
+                'Without it, internal voice agent callback endpoints reject every request with 503. '.
+                'Configure VOICE_INTERNAL_SECRET in your production secrets manager.'
+            );
+        }
         if ($voiceSecret !== '' && in_array($voiceSecret, $knownDefaults, true)) {
             throw new RuntimeException(
                 'Production sanity check failed: VOICE_INTERNAL_SECRET matches a committed development default from docker-compose.yml. '.
                 'The voice internal secret authenticates voice agent callback endpoints (/internal/sessions/{id}/fail, /turns); running with a committed secret permits unauthorized reports. '.
                 "Generate a secure secret (e.g. 'openssl rand -hex 32') and configure VOICE_INTERNAL_SECRET in your production secrets manager."
             );
+        }
+
+        $reverbApps = $app['config']->get('reverb.apps.apps', []);
+        if (is_array($reverbApps)) {
+            foreach ($reverbApps as $appConfig) {
+                if (! is_array($appConfig)) {
+                    continue;
+                }
+
+                $reverbKey = (string) ($appConfig['key'] ?? '');
+                if ($reverbKey !== '' && in_array($reverbKey, $knownDefaults, true)) {
+                    throw new RuntimeException(
+                        'Production sanity check failed: REVERB_APP_KEY matches a committed development default from docker-compose.yml. '.
+                        'Running with a committed Reverb key weakens WebSocket channel isolation. '.
+                        "Generate fresh Reverb credentials using 'php artisan install:broadcasting' and configure REVERB_APP_KEY in your production secrets manager."
+                    );
+                }
+
+                $reverbSecret = (string) ($appConfig['secret'] ?? '');
+                if ($reverbSecret !== '' && in_array($reverbSecret, $knownDefaults, true)) {
+                    throw new RuntimeException(
+                        'Production sanity check failed: REVERB_APP_SECRET matches a committed development default from docker-compose.yml. '.
+                        'The Reverb app secret signs private channel authorizations and server broadcasts; running with a committed secret allows forged broadcasts. '.
+                        "Generate fresh Reverb credentials using 'php artisan install:broadcasting' and configure REVERB_APP_SECRET in your production secrets manager."
+                    );
+                }
+            }
         }
     }
 

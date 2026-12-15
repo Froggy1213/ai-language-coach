@@ -107,6 +107,7 @@ LLM_MAX_COMPLETION_TOKENS_ENV = dialogue.LLM_MAX_COMPLETION_TOKENS_ENV
 assert_dialogue_provider_is_suitable = dialogue.assert_dialogue_provider_is_suitable
 _reasoning_effort_for = dialogue._reasoning_effort_for
 create_llm = dialogue.create_llm
+validate_dialogue_config = dialogue.validate_dialogue_config
 
 build_turn_handling = turn_handling.build_turn_handling
 
@@ -120,12 +121,14 @@ prewarm = session.prewarm
 
 # Committed local-dev defaults from backend/config/dev-defaults.php.
 # Refused at worker startup whenever APP_ENV=production (M9).
+_DEV_DEFAULT_LIVEKIT_API_KEY = "devkey"
 _DEV_DEFAULT_LIVEKIT_API_SECRET = "99fed3cd67e98cae5fa57a9aec3818d317f5e8a54f67c87e"
 _DEV_DEFAULT_VOICE_INTERNAL_SECRET = "82cba8627ffb6407e152a3baa17f586b85f213cacb9b55b9"
+_LOOPBACK_HOSTS = frozenset({"host.docker.internal", "localhost", "127.0.0.1", "::1"})
 
 
 def assert_production_config() -> None:
-    """Refuse to start in production with missing/dev-default secrets or an invalid backend URL (M9)."""
+    """Refuse to start in production with missing/dev-default secrets, URLs, or AI provider config (M9)."""
     app_env = (_env_str("APP_ENV", "") or "").lower()
     if app_env != "production":
         return
@@ -137,6 +140,22 @@ def assert_production_config() -> None:
         violations.append("VOICE_INTERNAL_SECRET must be set in production")
     elif voice_secret == _DEV_DEFAULT_VOICE_INTERNAL_SECRET:
         violations.append("VOICE_INTERNAL_SECRET must not use the committed dev default in production")
+
+    livekit_url = _env_str("LIVEKIT_URL", "") or ""
+    if not livekit_url:
+        violations.append("LIVEKIT_URL must be set in production")
+    else:
+        parsed_lk = urlparse(livekit_url)
+        if parsed_lk.scheme not in {"ws", "wss", "http", "https"} or not parsed_lk.hostname:
+            violations.append(
+                f"LIVEKIT_URL must be a valid ws://, wss://, http://, or https:// URL (got {livekit_url!r})"
+            )
+
+    livekit_key = _env_str("LIVEKIT_API_KEY", "") or ""
+    if not livekit_key:
+        violations.append("LIVEKIT_API_KEY must be set in production")
+    elif livekit_key == _DEV_DEFAULT_LIVEKIT_API_KEY:
+        violations.append("LIVEKIT_API_KEY must not use the dev default 'devkey' in production")
 
     livekit_secret = _env_str("LIVEKIT_API_SECRET", "") or ""
     if not livekit_secret:
@@ -154,10 +173,18 @@ def assert_production_config() -> None:
             violations.append(
                 f"BACKEND_INTERNAL_URL must be a valid http:// or https:// URL (got {backend_url!r})"
             )
-        elif hostname == "host.docker.internal":
+        elif hostname in _LOOPBACK_HOSTS:
             violations.append(
-                "BACKEND_INTERNAL_URL must not point to host.docker.internal in production"
+                f"BACKEND_INTERNAL_URL must not point to {hostname} in production"
             )
+
+    if not (_env_str("DEEPGRAM_API_KEY", "") or ""):
+        violations.append("DEEPGRAM_API_KEY must be set in production")
+
+    try:
+        validate_dialogue_config()
+    except ValueError as exc:
+        violations.append(str(exc))
 
     if violations:
         raise RuntimeError(

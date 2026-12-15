@@ -26,5 +26,11 @@ COPY --chown=appuser:appuser . .
 
 USER appuser
 ENV HOME=/home/appuser
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8081
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD curl -fsS http://127.0.0.1:8081/ || exit 1
 
 CMD ["python", "agent.py", "start"]

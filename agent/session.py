@@ -336,27 +336,89 @@ async def _initialize(
         return _FAILED
 
 
+def _invoke_ctx_shutdown(ctx: Any, reason: str) -> Any:
+    """Call `ctx.shutdown` (falling back to `ctx.room.disconnect`) and return any awaitable."""
+    if hasattr(ctx, "shutdown") and callable(ctx.shutdown):
+        try:
+            return ctx.shutdown(reason=reason)
+        except TypeError:
+            return ctx.shutdown()
+    if (
+        hasattr(ctx, "room")
+        and ctx.room
+        and hasattr(ctx.room, "disconnect")
+        and callable(ctx.room.disconnect)
+    ):
+        return ctx.room.disconnect()
+    return None
+
+
+def _trigger_shutdown(ctx: Any, reason: str) -> None:
+    """Invoke shutdown from a synchronous callback, scheduling `_shutdown_context` when a loop is active."""
+    try:
+        asyncio.get_running_loop()
+        asyncio.create_task(_shutdown_context(ctx, reason=reason))
+        return
+    except RuntimeError:
+        pass
+
+    try:
+        res = _invoke_ctx_shutdown(ctx, reason)
+        if inspect.isawaitable(res):
+            close_fn = getattr(res, "close", None)
+            if callable(close_fn):
+                close_fn()
+    except Exception as shutdown_exc:
+        logger.warning("Error during job shutdown (%s): %s", reason, shutdown_exc)
+
+
+def _classify_session_error(
+    ev: Any,
+    *,
+    stt: Any = None,
+    llm: Any = None,
+    tts: Any = None,
+) -> tuple[bool, str, Any]:
+    """Return `(is_recoverable, fail_reason, error)` for a LiveKit `AgentSession` error event."""
+    err = getattr(ev, "error", ev)
+    recoverable = getattr(ev, "recoverable", None)
+    if recoverable is None:
+        recoverable = getattr(err, "recoverable", None)
+    is_recoverable = recoverable is True
+
+    source = getattr(ev, "source", None)
+    if stt is not None and source is stt:
+        return is_recoverable, "stt_failed", err
+    if tts is not None and source is tts:
+        return is_recoverable, "tts_failed", err
+    if llm is not None and source is llm:
+        return is_recoverable, "llm_failed", err
+
+    hint = " ".join(
+        part
+        for part in (
+            type(source).__name__ if source is not None else "",
+            getattr(type(source), "__module__", "") if source is not None else "",
+            str(getattr(err, "label", "") or ""),
+            str(getattr(ev, "label", "") or ""),
+        )
+        if part
+    ).lower()
+    if "stt" in hint:
+        return is_recoverable, "stt_failed", err
+    if "tts" in hint or "cartesia" in hint:
+        return is_recoverable, "tts_failed", err
+    if "llm" in hint:
+        return is_recoverable, "llm_failed", err
+    return is_recoverable, "agent_error", err
+
+
 async def _shutdown_context(ctx: Any, reason: str) -> None:
     """Terminate the job cleanly (or disconnect from the room if `ctx.shutdown` is absent)."""
     try:
-        if hasattr(ctx, "shutdown") and callable(ctx.shutdown):
-            try:
-                res = ctx.shutdown(reason=reason)
-                if inspect.isawaitable(res):
-                    await res
-            except TypeError:
-                res = ctx.shutdown()
-                if inspect.isawaitable(res):
-                    await res
-        elif (
-            hasattr(ctx, "room")
-            and ctx.room
-            and hasattr(ctx.room, "disconnect")
-            and callable(ctx.room.disconnect)
-        ):
-            res = ctx.room.disconnect()
-            if inspect.isawaitable(res):
-                await res
+        res = _invoke_ctx_shutdown(ctx, reason)
+        if inspect.isawaitable(res):
+            await res
     except Exception as shutdown_exc:
         logger.warning("Error during job shutdown (%s): %s", reason, shutdown_exc)
 
@@ -455,7 +517,7 @@ def _register_participant_disconnect(
                 identity,
                 room_name,
             )
-            ctx.shutdown(reason="participant_disconnected")
+            _trigger_shutdown(ctx, "participant_disconnected")
             return
 
         if grace_task and not grace_task.done():
@@ -494,7 +556,7 @@ def _register_participant_disconnect(
         try:
             asyncio.get_running_loop()
         except RuntimeError:
-            ctx.shutdown(reason="participant_disconnected")
+            _trigger_shutdown(ctx, "participant_disconnected")
             return
 
         grace_task = asyncio.create_task(_delayed_shutdown())
@@ -673,10 +735,11 @@ def _subscribe_turn_metrics(session: Any, tracker: TurnMetricsTracker) -> None:
 # not on its first audio chunk: Deepgram Aura lands about 3.3 s into a six-second
 # reply. The tracker's default two-second flush would send the turn before that
 # metric exists, and the TTS stage would silently drop out of the latency record.
-# Five seconds covers the observed synthesis; the drain gets the same headroom so
-# the last turn still leaves when the room closes.
+# Five seconds covers the observed synthesis; the drain timeout matches the
+# `_post_internal` retry budget (3 attempts * 5 s + backoff) so a retried final
+# turn report is not cancelled mid-flight when the room closes.
 TURN_FLUSH_DELAY_SECONDS = 5.0
-TURN_DRAIN_TIMEOUT_SECONDS = 6.0
+TURN_DRAIN_TIMEOUT_SECONDS = 16.0
 
 
 async def entrypoint(ctx: JobContext):
@@ -754,6 +817,8 @@ async def entrypoint(ctx: JobContext):
         duration_task: Optional[asyncio.Task] = None
         idle_task: Optional[asyncio.Task] = None
         completion_task: Optional[asyncio.Task] = None
+        error_shutdown_task: Optional[asyncio.Task] = None
+        unrecoverable_error_reported = False
         assessment_ctrl: Optional[AssessmentSessionController] = (
             AssessmentSessionController(
                 session_id=session_id,
@@ -802,6 +867,30 @@ async def entrypoint(ctx: JobContext):
 
                     for event_name in ("user_input_transcribed", "user_speech_committed"):
                         session.on(event_name)(_on_activity_event)
+
+                    @session.on("error")
+                    def _on_session_error(ev: Any) -> None:
+                        nonlocal unrecoverable_error_reported, error_shutdown_task
+                        is_recoverable, reason, err = _classify_session_error(
+                            ev, stt=stt, llm=llm_instance, tts=tts
+                        )
+                        if is_recoverable:
+                            logger.warning("Recoverable voice session error (%s): %s", reason, err)
+                            return
+                        if unrecoverable_error_reported:
+                            return
+                        unrecoverable_error_reported = True
+                        logger.error("Unrecoverable voice session error (%s): %s", reason, err)
+
+                        async def _fail_and_shutdown() -> None:
+                            await report_session_failure(session_id, reason)
+                            await _shutdown_context(ctx, reason=reason)
+
+                        try:
+                            asyncio.get_running_loop()
+                            error_shutdown_task = asyncio.create_task(_fail_and_shutdown())
+                        except RuntimeError:
+                            pass
 
                     async def _finish_on_max_turns() -> None:
                         grace = _env_float(
@@ -878,6 +967,15 @@ async def entrypoint(ctx: JobContext):
                         await assessment_ctrl.report_completion_once(
                             reason="assessment_session_ended"
                         )
+                    if (
+                        error_shutdown_task
+                        and not error_shutdown_task.done()
+                        and error_shutdown_task is not asyncio.current_task()
+                    ):
+                        try:
+                            await asyncio.wait_for(asyncio.shield(error_shutdown_task), timeout=5.0)
+                        except Exception as exc:
+                            logger.debug("Error waiting for error shutdown task: %s", exc)
                     await close_http_session()
 
                 if hasattr(ctx, "add_shutdown_callback"):
@@ -942,9 +1040,11 @@ async def entrypoint(ctx: JobContext):
             if idle_task and not idle_task.done():
                 idle_task.cancel()
             cancel_disconnect_grace()
-            await _handle_session_error(
-                exc, "agent_error", "Runtime error in voice agent session: %s", exc, exc_info=True
-            )
+            if not unrecoverable_error_reported:
+                unrecoverable_error_reported = True
+                await _handle_session_error(
+                    exc, "agent_error", "Runtime error in voice agent session: %s", exc, exc_info=True
+                )
             await _shutdown_context(ctx, reason="agent_error")
             await close_http_session()
 

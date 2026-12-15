@@ -76,6 +76,8 @@ cp .env.example .env
 docker compose --profile full up -d
 ```
 
+The `full` profile provisions itself: a one-shot `migrations` service runs `php artisan migrate --force` once MySQL is healthy, and `api` waits for it to complete before accepting traffic, so an empty MySQL volume needs no manual migration. Reverb uses local-development credentials from `.env.example` (`REVERB_APP_ID=1`, `REVERB_APP_KEY=kirie-local-key`, `REVERB_APP_SECRET=kirie-local-secret`); replace them for production. The migration service creates the schema only — run `docker compose exec api php artisan db:seed` if you want the demo account.
+
 Transactional emails (email verification, password reset) default to `MAIL_MAILER=log` so local runs need no mail provider; to send real emails via Resend, set `MAIL_MAILER=resend` and `RESEND_API_KEY` in `.env`.
 
 ### Option 2: Hybrid Development Mode (Infrastructure in Docker, PHP/Nuxt on the Host)
@@ -141,11 +143,11 @@ docker build -t ai-language-coach/agent ./agent
 ```
 
 The `ai-language-coach/api` image (nginx + php-fpm under supervisord on `:8080`) is used for all Laravel roles in `--profile full`:
-- `laravel-app`: default `CMD` (nginx + php-fpm on `:8080`)
-- `horizon-worker`: `php artisan horizon`
+- `api`: default `CMD` (nginx + php-fpm on `:8080`)
+- `horizon`: `php artisan horizon`
 - `reverb`: `php artisan reverb:start --host=0.0.0.0 --port=8081`
 - `scheduler`: `php artisan schedule:work`
-- `migrations`: `php artisan migrate --force`
+- `migrations`: `php artisan migrate --force` (one-shot; `api` waits for it to complete)
 
 Quick check for built images:
 ```bash

@@ -12,6 +12,7 @@ use App\Scenarios\ScenarioCatalogue;
 use App\Scenarios\ScenarioContent;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Nuwave\Lighthouse\Testing\MakesGraphQLRequests;
@@ -212,7 +213,60 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame('VOICE_SESSION_ALREADY_ACTIVE', $response->json('errors.0.extensions.code'));
         $this->assertSame(1, VoiceSession::query()->count());
         $this->assertSame(VoiceSessionStatus::Active, $lesson->fresh()->status);
-        Http::assertNothingSent();
+
+        // The recovery step checked the old room and found its agent still
+        // there, so the one-live-session guard still refuses a new subject.
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/twirp/livekit.RoomService/ListParticipants')
+            && $request['room'] === $lesson->room_name);
+        Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/twirp/livekit.RoomService/CreateRoom'));
+    }
+
+    public function test_an_active_lesson_whose_agent_has_left_is_abandoned_and_a_scenario_can_start(): void
+    {
+        $user = User::factory()->create(['target_language' => 'en']);
+        $card = $this->readyCardFor($user);
+        $lesson = VoiceSession::factory()->for($user)->for($card, 'lessonCard')->create([
+            'status' => VoiceSessionStatus::Active,
+        ]);
+        Sanctum::actingAs($user);
+        $this->fakeLiveKit(agentJoins: true, agentlessRoom: $lesson->room_name);
+
+        $response = $this->graphQL(self::REQUEST_TOKEN, ['scenarioCode' => 'free_talk']);
+
+        $response->assertGraphQLErrorFree();
+
+        // Nobody is left in the old lesson room, so the row no longer blocks a
+        // different subject: it is abandoned instead of surviving until
+        // LiveKit's empty timeout.
+        $this->assertSame(VoiceSessionStatus::Abandoned, $lesson->fresh()->status);
+
+        $scenarioSession = VoiceSession::query()->latest('id')->firstOrFail();
+        $this->assertNotSame($lesson->getKey(), $scenarioSession->getKey());
+        $this->assertSame('free_talk', $scenarioSession->scenario_code);
+        $this->assertSame(VoiceSessionStatus::Active, $scenarioSession->status);
+        $this->assertSame((string) $scenarioSession->getKey(), $response->json('data.requestVoiceToken.id'));
+    }
+
+    public function test_a_livekit_connection_failure_keeps_the_active_session_and_refuses_the_start(): void
+    {
+        $user = User::factory()->create(['target_language' => 'en']);
+        $card = $this->readyCardFor($user);
+        $lesson = VoiceSession::factory()->for($user)->for($card, 'lessonCard')->create([
+            'status' => VoiceSessionStatus::Active,
+        ]);
+        Sanctum::actingAs($user);
+
+        Http::fake([
+            'livekit.test/twirp/livekit.RoomService/ListParticipants' => fn () => throw new ConnectionException('Connection reset by peer'),
+        ]);
+
+        $response = $this->graphQL(self::REQUEST_TOKEN, ['scenarioCode' => 'free_talk']);
+
+        // An unreadable room state is treated as still alive: a LiveKit blip
+        // must not abandon a conversation that may still be running.
+        $this->assertSame('VOICE_SESSION_ALREADY_ACTIVE', $response->json('errors.0.extensions.code'));
+        $this->assertSame(VoiceSessionStatus::Active, $lesson->fresh()->status);
+        $this->assertSame(1, VoiceSession::query()->count());
     }
 
     public function test_an_active_scenario_blocks_starting_a_parallel_lesson_session(): void
@@ -230,7 +284,10 @@ class StartVoiceSessionTest extends TestCase
         $this->assertSame('VOICE_SESSION_ALREADY_ACTIVE', $response->json('errors.0.extensions.code'));
         $this->assertSame(1, VoiceSession::query()->count());
         $this->assertSame(VoiceSessionStatus::Active, $scenarioSession->fresh()->status);
-        Http::assertNothingSent();
+
+        Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/twirp/livekit.RoomService/ListParticipants')
+            && $request['room'] === $scenarioSession->room_name);
+        Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/twirp/livekit.RoomService/CreateRoom'));
     }
 
     public function test_the_daily_quota_is_shared_between_lessons_and_scenarios(): void
@@ -349,8 +406,12 @@ class StartVoiceSessionTest extends TestCase
     /**
      * The LiveKit calls a start makes. The dispatch response is where the job
      * metadata is observable, so it is captured while the request is served.
+     *
+     * `$agentlessRoom` lets one room — the learner's old session — report no
+     * agent while every other room, including the one a fresh start opens,
+     * answers according to `$agentJoins`.
      */
-    private function fakeLiveKit(bool $agentJoins): void
+    private function fakeLiveKit(bool $agentJoins, ?string $agentlessRoom = null): void
     {
         $this->dispatchMetadata = null;
         $this->dispatchMetadataJson = null;
@@ -363,11 +424,17 @@ class StartVoiceSessionTest extends TestCase
 
                 return Http::response(['id' => 'dispatch-1']);
             },
-            'livekit.test/twirp/livekit.RoomService/ListParticipants' => Http::response([
-                'participants' => $agentJoins
-                    ? [['identity' => 'agent-1', 'kind' => 'AGENT']]
-                    : [['identity' => 'learner-1', 'kind' => 'STANDARD']],
-            ]),
+            'livekit.test/twirp/livekit.RoomService/ListParticipants' => function ($request) use ($agentJoins, $agentlessRoom) {
+                $agentPresent = ($request['room'] ?? null) === $agentlessRoom
+                    ? false
+                    : $agentJoins;
+
+                return Http::response([
+                    'participants' => $agentPresent
+                        ? [['identity' => 'agent-1', 'kind' => 'AGENT']]
+                        : [['identity' => 'learner-1', 'kind' => 'STANDARD']],
+                ]);
+            },
         ]);
     }
 }

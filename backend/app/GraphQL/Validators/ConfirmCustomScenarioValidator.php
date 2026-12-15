@@ -15,15 +15,18 @@ final class ConfirmCustomScenarioValidator extends Validator
     {
         return [
             'input.code' => ['required', 'string', 'max:64'],
-            'input.title' => ['required', 'string', 'max:160'],
-            'input.summary' => ['required', 'string', 'max:400'],
+            // Keep these in step with ConfirmCustomScenario::requireText() and
+            // the builder's input maxlengths: a value that passes validation
+            // must not be silently truncated when it is saved.
+            'input.title' => ['required', 'string', 'max:140'],
+            'input.summary' => ['required', 'string', 'max:260'],
             'input.register' => ['required', 'string', Rule::enum(ScenarioRegister::class)],
-            'input.setting' => ['required', 'string', 'max:400'],
-            'input.aiRole' => ['required', 'string', 'max:250'],
-            'input.learnerRole' => ['required', 'string', 'max:250'],
-            'input.learnerGoal' => ['required', 'string', 'max:250'],
+            'input.setting' => ['required', 'string', 'max:260'],
+            'input.aiRole' => ['required', 'string', 'max:200'],
+            'input.learnerRole' => ['required', 'string', 'max:200'],
+            'input.learnerGoal' => ['required', 'string', 'max:220'],
             'input.usefulPhrases' => ['required', 'array', 'min:3', 'max:5'],
-            'input.usefulPhrases.*' => ['required', 'string', 'max:200'],
+            'input.usefulPhrases.*' => ['required', 'string', 'max:160'],
         ];
     }
 }

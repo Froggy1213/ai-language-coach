@@ -5,7 +5,9 @@ namespace Tests\Feature\Support;
 use App\Providers\AppServiceProvider;
 use App\Support\ProductionSanityCheck;
 use Aws\S3\S3Client;
+use Illuminate\Foundation\Application;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
+use ReflectionProperty;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -13,8 +15,9 @@ class ProductionSanityCheckTest extends TestCase
 {
     protected function tearDown(): void
     {
-        // Explicitly restore testing environment so subsequent tests in the suite are never contaminated.
+        // Explicitly restore testing environment and console state so subsequent tests are never contaminated.
         $this->app->detectEnvironment(fn () => 'testing');
+        $this->setRunningInConsole(null);
 
         parent::tearDown();
     }
@@ -34,6 +37,8 @@ class ProductionSanityCheckTest extends TestCase
             'app_key' => 'APP_KEY',
             'livekit_api_secret' => 'LIVEKIT_API_SECRET',
             'voice_internal_secret' => 'VOICE_INTERNAL_SECRET',
+            'reverb_app_key' => 'REVERB_APP_KEY',
+            'reverb_app_secret' => 'REVERB_APP_SECRET',
         ];
 
         $parsedDefaults = [];
@@ -235,6 +240,79 @@ class ProductionSanityCheckTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function test_refuses_to_boot_when_reverb_app_key_is_dev_default(): void
+    {
+        $this->configureValidProduction();
+        config(['reverb.apps.apps.0.key' => (string) config('dev-defaults.reverb_app_key')]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('REVERB_APP_KEY');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_refuses_to_boot_when_reverb_app_secret_is_dev_default(): void
+    {
+        $this->configureValidProduction();
+        config(['reverb.apps.apps.0.secret' => (string) config('dev-defaults.reverb_app_secret')]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('REVERB_APP_SECRET');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_non_console_production_refuses_empty_livekit_api_secret(): void
+    {
+        $this->configureValidProduction();
+        $this->setRunningInConsole(false);
+        config(['voice.livekit.api_secret' => '']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('LIVEKIT_API_SECRET');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_non_console_production_refuses_empty_voice_internal_secret(): void
+    {
+        $this->configureValidProduction();
+        $this->setRunningInConsole(false);
+        config(['voice.internal_secret' => '']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('VOICE_INTERNAL_SECRET');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_non_console_production_refuses_log_mailer(): void
+    {
+        $this->configureValidProduction();
+        $this->setRunningInConsole(false);
+        config(['mail.default' => 'log']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('MAIL_MAILER');
+
+        ProductionSanityCheck::check($this->app);
+    }
+
+    public function test_console_production_allows_empty_voice_secrets_and_log_mailer(): void
+    {
+        $this->configureValidProduction();
+        $this->setRunningInConsole(true);
+        config([
+            'voice.livekit.api_secret' => '',
+            'voice.internal_secret' => '',
+            'mail.default' => 'log',
+        ]);
+
+        ProductionSanityCheck::check($this->app);
+
+        $this->assertTrue(true);
+    }
+
     /**
      * Verify that non-production environments (local/testing) are completely unhindered by dev defaults.
      */
@@ -353,8 +431,18 @@ class ProductionSanityCheckTest extends TestCase
             'app.key' => 'base64:cHJvZHVjdGlvbmtleXRlc3QxMjM0NTY3ODkwMTIzNDU2Nw==',
             'voice.livekit.api_secret' => 'production_livekit_secret_at_least_32_chars_long',
             'voice.internal_secret' => 'production_voice_internal_secret_at_least_32_chars_long',
+            'reverb.apps.apps.0.key' => 'production_reverb_app_key',
+            'reverb.apps.apps.0.secret' => 'production_reverb_app_secret',
+            'mail.default' => 'resend',
+            'services.resend.key' => 're_live_configured_key',
             'cors.allowed_origins' => ['https://app.example.com'],
             'session.secure' => true,
         ]);
+    }
+
+    private function setRunningInConsole(?bool $runningInConsole): void
+    {
+        $property = new ReflectionProperty(Application::class, 'isRunningInConsole');
+        $property->setValue($this->app, $runningInConsole);
     }
 }

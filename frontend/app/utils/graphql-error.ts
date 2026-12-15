@@ -136,6 +136,9 @@ export const DEFAULT_GRAPHQL_ERROR_MESSAGES: Record<string, string> = {
   VOICE_CONSENT_REQUIRED: errorsCopy.voiceConsentRequired,
   SCENARIO_DRAFT_FAILED: errorsCopy.scenarioDraftFailed,
   SCENARIO_NOT_FOUND: errorsCopy.scenarioNotFound,
+  SCENARIO_DRAFT_DAILY_LIMIT_REACHED: errorsCopy.scenarioDraftDailyLimitReached,
+  ASSESSMENT_DAILY_LIMIT_REACHED: errorsCopy.assessmentDailyLimitReached,
+  ASSESSMENT_UPLOAD_DAILY_LIMIT_REACHED: errorsCopy.assessmentUploadDailyLimitReached,
   MAIL_DELIVERY_FAILED: errorsCopy.mailDeliveryFailed,
 }
 

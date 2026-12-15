@@ -36,6 +36,22 @@ declare global {
  * other name is a cross-origin connection whose authorizer would then post to a
  * third.
  */
+/**
+ * Resolves the Reverb port from runtime config, falling back to the standard
+ * port for the configured scheme when the env var is blank, invalid, or <= 0.
+ */
+function resolveReverbPort(rawPort: unknown, isHttps: boolean): number {
+  const text = String(rawPort ?? '').trim()
+  if (text !== '') {
+    const parsed = Number(text)
+    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+      return parsed
+    }
+  }
+
+  return isHttps ? 443 : 80
+}
+
 export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig()
   const backendUrl = useBackendUrl()
@@ -44,6 +60,14 @@ export default defineNuxtPlugin(() => {
     import.meta.client ? window.location.hostname : null,
   )
 
+  const reverbKey = String(config.public.reverb.appKey ?? '').trim()
+  if (!reverbKey && import.meta.client) {
+    console.warn('[echo] NUXT_PUBLIC_REVERB_APP_KEY is empty; Reverb WebSocket subscriptions will fail.')
+  }
+
+  const forceTLS = String(config.public.reverb.scheme ?? '').trim().toLowerCase() === 'https'
+  const reverbPort = resolveReverbPort(config.public.reverb.port, forceTLS)
+
   // pusher-js looks for a global Pusher when it runs in the browser.
   if (typeof window !== 'undefined') {
     window.Pusher = Pusher
@@ -51,11 +75,11 @@ export default defineNuxtPlugin(() => {
 
   const echo = new Echo({
     broadcaster: 'reverb',
-    key: String(config.public.reverb.appKey),
+    key: reverbKey,
     wsHost: reverbHost,
-    wsPort: Number(config.public.reverb.port),
-    wssPort: Number(config.public.reverb.port),
-    forceTLS: String(config.public.reverb.scheme) === 'https',
+    wsPort: reverbPort,
+    wssPort: reverbPort,
+    forceTLS,
     enabledTransports: ['ws', 'wss'],
     authEndpoint: `${backendUrl}/graphql/subscriptions/auth`,
     authorizer: (channel: { name: string }) => ({

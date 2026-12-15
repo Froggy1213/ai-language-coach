@@ -45,7 +45,7 @@ final class AnalyzeVoiceSessionMistakes implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $timeout = 300;
+    public int $timeout = 420;
 
     public int $tries = 3;
 

@@ -79,6 +79,7 @@ class CustomScenarioGraphQLTest extends TestCase
             ->assertGraphQLErrorFree();
 
         $draft = $response->json('data.draftCustomScenario');
+        $this->assertNotNull($draft, $response->getContent());
         $this->assertMatchesRegularExpression('/^custom_[a-z0-9]+$/', $draft['code']);
         $this->assertSame('Returning a faulty laptop', $draft['title']);
         $this->assertSame('B1', $draft['level']);
@@ -88,6 +89,7 @@ class CustomScenarioGraphQLTest extends TestCase
 
         $row = CustomScenario::query()->sole();
         $this->assertNull($row->confirmed_at);
+        $this->assertNull($row->draft_data);
         $this->assertSame('Verify the receipt, inspect the issue, and offer a two-week repair first.', $row->ai_goal);
 
         // An unconfirmed draft does not appear in the scenarios list yet and cannot start a session.
@@ -106,6 +108,198 @@ class CustomScenarioGraphQLTest extends TestCase
         ', ['scenarioCode' => $draft['code']]);
 
         $this->assertSame('SCENARIO_NOT_FOUND', $startResponse->json('errors.0.extensions.code'));
+    }
+
+    public function test_drafting_an_existing_confirmed_scenario_keeps_the_published_version_until_confirmation(): void
+    {
+        StructuredAnonymousAgent::fake([self::aiDraftPayload()]);
+
+        $user = User::factory()->create(['target_language' => 'en', 'current_level' => CefrLevel::B1]);
+        $scenario = CustomScenario::factory()->for($user)->create([
+            'title' => 'Published laptop policy',
+            'summary' => 'Published summary of the old scene.',
+            'setting' => 'Published setting at the service counter.',
+            'ai_role' => 'Published clerk who follows store policy.',
+            'ai_goal' => 'Published hidden AI goal.',
+            'learner_role' => 'Published customer.',
+            'learner_goal' => 'Published customer goal.',
+            'complications' => ['Published complication one.', 'Published complication two.'],
+            'opening_line' => 'Published opening line.',
+            'success_criteria' => 'Published success criteria.',
+            'useful_phrases' => ['Published phrase one.', 'Published phrase two.', 'Published phrase three.'],
+            'user_prompt' => 'Published original prompt.',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $draftResponse = $this->graphQL(/** @lang GraphQL */ '
+            mutation ($prompt: String!, $register: String, $level: CefrLevel, $code: String) {
+                draftCustomScenario(prompt: $prompt, register: $register, level: $level, code: $code) {
+                    code
+                    title
+                    summary
+                    level
+                    register
+                    setting
+                    aiRole
+                    learnerRole
+                    learnerGoal
+                    usefulPhrases
+                    isCustom
+                    userPrompt
+                }
+            }
+        ', [
+            'prompt' => 'Drafting a replacement for a faulty laptop.',
+            'register' => 'formal',
+            'level' => 'B2',
+            'code' => $scenario->code,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame($scenario->code, $draftResponse->json('data.draftCustomScenario.code'));
+        $this->assertSame(self::aiDraftPayload()['title'], $draftResponse->json('data.draftCustomScenario.title'));
+        $this->assertSame('B2', $draftResponse->json('data.draftCustomScenario.level'));
+        $this->assertSame('formal', $draftResponse->json('data.draftCustomScenario.register'));
+        $this->assertSame('Drafting a replacement for a faulty laptop.', $draftResponse->json('data.draftCustomScenario.userPrompt'));
+        $this->assertTrue($draftResponse->json('data.draftCustomScenario.isCustom'));
+
+        $scenario->refresh();
+        $this->assertNotNull($scenario->confirmed_at);
+        $this->assertSame('Published laptop policy', $scenario->title);
+        $this->assertSame('Published hidden AI goal.', $scenario->ai_goal);
+        $this->assertSame('Published opening line.', $scenario->opening_line);
+        $this->assertSame('Published original prompt.', $scenario->user_prompt);
+        $this->assertIsArray($scenario->draft_data);
+        $this->assertSame(self::aiDraftPayload()['title'], $scenario->draft_data['title']);
+        $this->assertSame(self::aiDraftPayload()['ai_goal'], $scenario->draft_data['ai_goal']);
+        $this->assertSame('Drafting a replacement for a faulty laptop.', $scenario->draft_data['user_prompt']);
+
+        // Until confirmation, the catalogue keeps serving every published field.
+        $listResponse = $this->graphQL(/** @lang GraphQL */ '
+            query {
+                scenarios {
+                    code
+                    title
+                    summary
+                    setting
+                    aiRole
+                    learnerRole
+                    learnerGoal
+                    usefulPhrases
+                }
+            }
+        ')->assertGraphQLErrorFree();
+
+        $published = collect($listResponse->json('data.scenarios'))
+            ->firstWhere('code', $scenario->code);
+
+        $this->assertIsArray($published);
+        $this->assertSame('Published laptop policy', $published['title']);
+        $this->assertSame('Published summary of the old scene.', $published['summary']);
+        $this->assertSame('Published setting at the service counter.', $published['setting']);
+        $this->assertSame('Published clerk who follows store policy.', $published['aiRole']);
+        $this->assertSame('Published customer.', $published['learnerRole']);
+        $this->assertSame('Published customer goal.', $published['learnerGoal']);
+        $this->assertSame(
+            ['Published phrase one.', 'Published phrase two.', 'Published phrase three.'],
+            $published['usefulPhrases'],
+        );
+    }
+
+    public function test_confirming_a_draft_of_a_confirmed_scenario_publishes_generated_fields_and_clears_draft_data(): void
+    {
+        StructuredAnonymousAgent::fake([self::aiDraftPayload()]);
+
+        $user = User::factory()->create(['target_language' => 'en', 'current_level' => CefrLevel::B1]);
+        $scenario = CustomScenario::factory()->for($user)->create([
+            'title' => 'Old published title',
+            'ai_goal' => 'Old hidden AI goal.',
+            'complications' => ['Old complication one.', 'Old complication two.'],
+            'opening_line' => 'Old opening line.',
+            'success_criteria' => 'Old success criteria.',
+            'user_prompt' => 'Old prompt.',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->graphQL(/** @lang GraphQL */ '
+            mutation ($prompt: String!, $register: String, $level: CefrLevel, $code: String) {
+                draftCustomScenario(prompt: $prompt, register: $register, level: $level, code: $code) {
+                    code
+                }
+            }
+        ', [
+            'prompt' => 'A new prompt for the regenerated scene.',
+            'register' => 'formal',
+            'level' => 'B2',
+            'code' => $scenario->code,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame('Old hidden AI goal.', $scenario->fresh()->ai_goal);
+
+        $confirmResponse = $this->graphQL(/** @lang GraphQL */ '
+            mutation ($input: ConfirmCustomScenarioInput!) {
+                confirmCustomScenario(input: $input) {
+                    code
+                    title
+                    summary
+                    level
+                    register
+                    setting
+                    aiRole
+                    learnerRole
+                    learnerGoal
+                    usefulPhrases
+                    isCustom
+                    userPrompt
+                }
+            }
+        ', [
+            'input' => [
+                'code' => $scenario->code,
+                'title' => 'Edited laptop replacement',
+                'summary' => 'Edited summary about replacing a defective laptop.',
+                'level' => 'B2',
+                'register' => 'formal',
+                'setting' => 'Edited service desk in Shinjuku.',
+                'aiRole' => 'Edited store manager.',
+                'learnerRole' => 'Edited business traveller.',
+                'learnerGoal' => 'Leave with a working replacement today.',
+                'usefulPhrases' => [
+                    'The laptop crashed four times today.',
+                    'I am flying out tomorrow morning.',
+                    'Please swap it for the same model.',
+                ],
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame('Edited laptop replacement', $confirmResponse->json('data.confirmCustomScenario.title'));
+        $this->assertSame('B2', $confirmResponse->json('data.confirmCustomScenario.level'));
+        $this->assertSame('formal', $confirmResponse->json('data.confirmCustomScenario.register'));
+        $this->assertSame('A new prompt for the regenerated scene.', $confirmResponse->json('data.confirmCustomScenario.userPrompt'));
+        $this->assertTrue($confirmResponse->json('data.confirmCustomScenario.isCustom'));
+
+        $scenario->refresh();
+        $this->assertNotNull($scenario->confirmed_at);
+        $this->assertSame('Edited laptop replacement', $scenario->title);
+        $this->assertSame(self::aiDraftPayload()['ai_goal'], $scenario->ai_goal);
+        $this->assertSame(self::aiDraftPayload()['complications'], $scenario->complications);
+        $this->assertSame(self::aiDraftPayload()['opening_line'], $scenario->opening_line);
+        $this->assertSame(self::aiDraftPayload()['success_criteria'], $scenario->success_criteria);
+        $this->assertSame('A new prompt for the regenerated scene.', $scenario->user_prompt);
+        $this->assertNull($scenario->draft_data);
+
+        $listResponse = $this->graphQL(/** @lang GraphQL */ '
+            query {
+                scenarios { code title }
+            }
+        ')->assertGraphQLErrorFree();
+
+        $published = collect($listResponse->json('data.scenarios'))
+            ->firstWhere('code', $scenario->code);
+
+        $this->assertIsArray($published);
+        $this->assertSame('Edited laptop replacement', $published['title']);
     }
 
     public function test_confirming_a_draft_saves_user_edits_exposes_it_in_scenarios_and_starts_a_voice_session(): void
@@ -243,7 +437,9 @@ class CustomScenarioGraphQLTest extends TestCase
     {
         $owner = User::factory()->create(['target_language' => 'en']);
         $stranger = User::factory()->create(['target_language' => 'en']);
-        $scenario = CustomScenario::factory()->for($owner)->create();
+        $scenario = CustomScenario::factory()->for($owner)->create([
+            'draft_data' => ['title' => 'Unpublished replacement'],
+        ]);
 
         Sanctum::actingAs($stranger);
 

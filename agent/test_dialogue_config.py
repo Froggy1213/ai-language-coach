@@ -10,6 +10,7 @@ These tests pin the decisions, not the plumbing: each one names the mistake it
 would catch.
 """
 
+import asyncio
 import os
 import unittest
 from unittest.mock import MagicMock, patch
@@ -34,6 +35,7 @@ from agent import (
     create_llm,
     create_stt,
     create_tts,
+    validate_dialogue_config,
 )
 
 
@@ -149,6 +151,22 @@ class TestDialogueProviderSelection(unittest.TestCase):
 
         self.assertEqual("openai/gpt-oss-120b", llm.model)
 
+    def test_groq_wins_auto_detect_over_cerebras_when_both_keys_are_present(self):
+        llm = self.llm(
+            {"CEREBRAS_API_KEY": "csk-test", "GROQ_API_KEY": "gsk-test", "DEEPSEEK_API_KEY": "sk-deepseek"}
+        )
+
+        self.assertEqual("openai/gpt-oss-120b", llm.model)
+        self.assertIn("groq.com", str(getattr(llm._client, "base_url", "groq.com")))
+
+    def test_cerebras_is_auto_detected_when_cerebras_is_the_fastest_key_present(self):
+        llm = self.llm(
+            {"CEREBRAS_API_KEY": "csk-test", "OPENAI_API_KEY": "sk-openai", "DEEPSEEK_API_KEY": "sk-deepseek"}
+        )
+
+        self.assertEqual("gpt-oss-120b", llm.model)
+        self.assertIn("cerebras.ai", str(getattr(llm._client, "base_url", "cerebras.ai")))
+
     def test_a_provider_without_a_base_url_uses_the_vendor_endpoint(self):
         # `base_url` is only passed when it is known, so OpenAI must not be sent
         # an empty string — that produces a client pointed at nowhere.
@@ -201,6 +219,7 @@ class TestDialogueProviderSelection(unittest.TestCase):
             self.llm({})
 
         self.assertIn("GROQ_API_KEY", str(raised.exception))
+        self.assertIn("CEREBRAS_API_KEY", str(raised.exception))
         self.assertNotIn("G, R, O", str(raised.exception))
 
     def test_a_custom_provider_without_a_model_or_endpoint_is_refused(self):
@@ -245,6 +264,13 @@ class TestDialogueReasoningEffort(unittest.TestCase):
 
         self.assertEqual("low", kwargs["reasoning_effort"])
 
+    def test_the_cerebras_dialogue_asks_for_low_reasoning_effort(self):
+        # Cerebras runs the same gpt-oss-120b reasoning model and also defaults
+        # to medium without an explicit reasoning_effort.
+        kwargs = self.llm_kwargs({"CEREBRAS_API_KEY": "csk-test"})
+
+        self.assertEqual("low", kwargs["reasoning_effort"])
+
     def test_reasoning_effort_can_be_switched_off_explicitly(self):
         # `off`, not "", because `_env_str` treats blank as absent: an empty
         # variable would return the per-provider default instead of disabling it.
@@ -258,6 +284,33 @@ class TestDialogueReasoningEffort(unittest.TestCase):
         kwargs = self.llm_kwargs({"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "sk-test"})
 
         self.assertNotIn("reasoning_effort", kwargs)
+
+    def test_a_non_reasoning_model_override_on_groq_gets_no_reasoning_effort(self):
+        kwargs = self.llm_kwargs(
+            {"LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk-test", "LLM_MODEL": "llama-3.3-70b-versatile"}
+        )
+
+        self.assertNotIn("reasoning_effort", kwargs)
+
+    def test_other_reasoning_model_families_receive_low_reasoning_effort(self):
+        for model in ("qwen/qwen3-32b", "deepseek-r1-distill-llama-70b", "o3-mini"):
+            kwargs = self.llm_kwargs(
+                {"LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk-test", "LLM_MODEL": model}
+            )
+            self.assertEqual("low", kwargs["reasoning_effort"], msg=f"expected low for {model}")
+
+    def test_validate_dialogue_config_works_without_openai_plugin(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": "gsk-test"}, clear=True), \
+             patch("dialogue.HAS_OPENAI", False):
+            summary = validate_dialogue_config()
+
+        self.assertEqual("groq", summary["provider"])
+        self.assertEqual("openai/gpt-oss-120b", summary["model"])
+
+        with patch.dict(os.environ, {}, clear=True), \
+             patch("dialogue.HAS_OPENAI", False):
+            with self.assertRaises(ValueError):
+                validate_dialogue_config()
 
     def test_an_explicit_effort_overrides_the_per_provider_default(self):
         kwargs = self.llm_kwargs({"GROQ_API_KEY": "gsk-test", LLM_REASONING_EFFORT_ENV: "high"})
@@ -464,11 +517,17 @@ class TestTurnHandlingIsAcceptedByTheSdk(unittest.TestCase):
     turns that into a failing test.
     """
 
+    def setUp(self):
+        self._loop = asyncio.new_event_loop()
+
+    def tearDown(self):
+        self._loop.close()
+
     def session(self, env):
         vad = silero.VAD.load()
 
         with patch.dict(os.environ, env, clear=True):
-            return AgentSession(vad=vad, turn_handling=build_turn_handling())
+            return AgentSession(vad=vad, turn_handling=build_turn_handling(), loop=self._loop)
 
     def test_the_default_configuration_lands_as_dynamic_endpointing(self):
         session = self.session({})

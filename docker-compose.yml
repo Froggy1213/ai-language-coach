@@ -5,8 +5,8 @@
 # Laravel and Nuxt run natively on the host (php artisan serve / npm run dev) so HMR,
 # xdebug, and artisan stay fast — see README.md -> "Local setup".
 #
-# Alternatively, to run the ENTIRE stack (including Laravel, Reverb, Horizon, and Nuxt)
-# in containers without running anything on the host:
+# Alternatively, to run the ENTIRE stack (including migrations, Laravel, Reverb,
+# Horizon, and Nuxt) in containers without running anything on the host:
 #   `docker compose --profile full up -d`
 #
 # Every value below can be overridden from `.env` in this directory (copy
@@ -107,9 +107,14 @@ x-laravel-environment: &laravel-environment
   # Reverb's host and port here are the *server-side* target: inside the network
   # the service is `reverb:8081`. The browser is told a different address by the
   # `web` service below, for the same reason LIVEKIT_PUBLIC_URL exists.
-  REVERB_APP_ID: ${REVERB_APP_ID:-}
-  REVERB_APP_KEY: ${REVERB_APP_KEY:-}
-  REVERB_APP_SECRET: ${REVERB_APP_SECRET:-}
+  #
+  # Local-development credentials ONLY. A fresh checkout has no Reverb app, and
+  # Reverb refuses to start without all three; the `web` service below sends the
+  # same key to the browser, so override all three together and replace them for
+  # production.
+  REVERB_APP_ID: ${REVERB_APP_ID:-1}
+  REVERB_APP_KEY: ${REVERB_APP_KEY:-kirie-local-key}
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET:-kirie-local-secret}
   REVERB_HOST: reverb
   REVERB_PORT: 8081
   REVERB_SCHEME: http
@@ -434,6 +439,33 @@ services:
   # ---------------------------------------------------------------------------
   # Optional Full-Stack Profile (`docker compose --profile full up -d`)
   # ---------------------------------------------------------------------------
+  # One-shot schema step: the API image carries no .env and a fresh MySQL volume
+  # has no tables, so without this the first request would hit a database that
+  # exists but has never been migrated. It exits after `migrate --force`, and
+  # `api` starts only once the exit code is zero.
+  migrations:
+    profiles: ["full"]
+    image: ai_language_coach-api
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: coach_migrations
+    # A migration run is a job, not a daemon: restarting it would only replay a
+    # failure. `api` observes the exit status instead.
+    restart: "no"
+    logging: *default-logging
+    command: ["php", "artisan", "migrate", "--force"]
+    # The image's inherited healthcheck probes the web server on :8080, which
+    # this role never starts. Disabled so a finished run is not reported as an
+    # unhealthy container.
+    healthcheck:
+      disable: true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      <<: *laravel-environment
+
   api:
     profiles: ["full"]
     image: ai_language_coach-api
@@ -452,6 +484,8 @@ services:
         condition: service_healthy
       livekit:
         condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:8000:8080"
     environment:
@@ -561,14 +595,11 @@ services:
       # frontend/.env is excluded from the image, so without these the built app
       # falls back to nuxt.config's port 8080 while the reverb container listens
       # on 8081 — every subscription would target a port nobody serves.
-      NUXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+      NUXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY:-kirie-local-key}
       NUXT_PUBLIC_REVERB_HOST: ${NUXT_PUBLIC_REVERB_HOST:-127.0.0.1}
       NUXT_PUBLIC_REVERB_PORT: ${NUXT_PUBLIC_REVERB_PORT:-8081}
       NUXT_PUBLIC_REVERB_SCHEME: ${NUXT_PUBLIC_REVERB_SCHEME:-http}
-      NUXT_PUBLIC_LEGAL_OPERATOR_NAME: ${NUXT_PUBLIC_LEGAL_OPERATOR_NAME:-}
-      NUXT_PUBLIC_LEGAL_ADDRESS: ${NUXT_PUBLIC_LEGAL_ADDRESS:-}
-      NUXT_PUBLIC_LEGAL_PHONE: ${NUXT_PUBLIC_LEGAL_PHONE:-}
-      NUXT_PUBLIC_LEGAL_EMAIL: ${NUXT_PUBLIC_LEGAL_EMAIL:-}
+      NUXT_ALLOW_LOCAL_CSP: "true"
     depends_on:
       - api
 

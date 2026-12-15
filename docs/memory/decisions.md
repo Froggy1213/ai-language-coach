@@ -342,3 +342,60 @@ ElevenLabs (в 2–5 раз дороже, мультиязычность сей�
 **Следствие:** удаление аудио в S3 физически удаляет объекты, ECS-таски общаются с Reverb по внутреннему DNS, деплой в AWS идёт только после зелёного CI по точным SHA-образам.
 **Файлы:** `infra/terraform/{s3,ecs,security_groups,alb,secrets,cloudwatch,variables,outputs}.tf`, `infra/livekit/{user-data.sh,livekit.yaml.tpl,docker-compose.yml.tpl}`, `infra/README.md`, `.github/workflows/cd.yml`, `scripts/smoke-test.sh`, `docker-compose.yml`, `docker-compose.prod.yml`, `backend/Dockerfile`, `backend/config/lighthouse.php`
 **Статус:** active
+
+## 2026-12-10 — Восстановление осиротевших active-сессий, двухфазный custom scenario и one-shot migrations
+
+**Решение:**
+1. `VoiceSessionStarter` перед транзакцией проверяет через `LiveKitApi::participants()` все `active`-сессии ученика и переводит в `abandoned` те, где агента уже нет. Ошибки LiveKit не абандонируют сессию: нечитаемое состояние считается живым, дальше решает существующий guard. Это дополняет same-subject проверку в `StartVoiceSession`, но не заменяет её.
+2. Для редактирования подтверждённого custom scenario добавлена nullable JSON-колонка `draft_data`: `draftCustomScenario` пишет новый вариант только туда, опубликованные колонки и `confirmed_at` остаются нетронутыми; `confirmCustomScenario` переносит скрытые поля и `user_prompt` из черновика, применяет видимые поля из input и очищает `draft_data`. Отмена не скрывает старый сценарий из каталога.
+3. `ensureInterviewAssessment()` и `createInterviewAssessmentIfNeeded()` требуют `VoiceSessionStatus::Completed`; контроллер `/complete` перечитывает сессию после перехода. Поздний complete для failed/abandoned не создаёт assessment.
+4. В `docker-compose.yml` добавлен one-shot `migrations` в профиль `full`, а `api` зависит от его успешного завершения. Reverb получил локальные dev-креды в `.env.example` и compose-fallback, README Quick Start обновлён.
+5. `privacy:purge-orphan-audio` загружает `processing`-URL одним запросом вместо запроса в БД на каждый объект S3.
+6. `ConfirmCustomScenarioValidator` выровнен с фактическими лимитами `ConfirmCustomScenario`, чтобы валидный ввод не обрезался молча.
+
+**Почему:** после ухода со страницы строка оставалась `active` до `empty_timeout` (300 с), блокируя другой subject; регенерация custom scenario с последующей отменой скрывала подтверждённый сценарий; late/duplicate complete мог создать assessment для упавшей сессии; свежий full-profile стартовал без таблиц и с пустыми Reverb-ключами; purge-аудио делал N+1 по S3-объектам.
+
+**Отвергнуто:** завершать сессию только на клиенте при `onBeforeUnmount` (жизненный цикл браузера ненадёжен и не покрывает закрытие вкладки/сбой); мгновенно абандонить active-сессию при любой ошибке LiveKit (риск убить живую сессию при сетевом сбое); хранить черновик в тех же колонках с флагом (теряется опубликованная версия); запускать миграции внутри API при старте (несколько реплик гоняются и API принимает трафик до готовности схемы).
+
+**Следствие:** переход на другой урок/сценарий восстанавливается после ухода со страницы; отмена редактирования custom scenario безопасна; assessment создаётся только для завершённой сессии; `docker compose --profile full up -d` на чистом volume создаёт схему самостоятельно; retention-джоба не деградирует на больших бакетах.
+
+**Файлы:** `backend/app/Voice/{VoiceSessionStarter,VoiceSessionLifecycle}.php`, `backend/app/Http/Controllers/CompleteVoiceSessionController.php`, `backend/app/GraphQL/Mutations/{DraftCustomScenario,ConfirmCustomScenario}.php`, `backend/app/GraphQL/Validators/ConfirmCustomScenarioValidator.php`, `backend/app/Models/CustomScenario.php`, `backend/database/migrations/2026_12_10_130438_add_draft_data_to_custom_scenarios_table.php`, `backend/app/Console/Commands/PurgeOrphanAudio.php`, `backend/tests/Feature/{Voice/StartVoiceSessionTest,Scenarios/CustomScenarioGraphQLTest,Assessments/VoiceInterviewAndCalibrationTest}.php`, `docker-compose.yml`, `.env.example`, `backend/.env.example`, `frontend/.env.example`, `README.md`, `frontend/app/{constants/strings.ts,utils/graphql-error.ts,utils/voice-errors.ts}`
+**Статус:** active
+
+## 2026-12-10 — Full-profile CSP для loopback и demo seed без Faker
+
+**Решение:** в `frontend/nuxt.config.ts` в `connect-src` добавлены точные loopback-адреса full-profile (`http://localhost:8000`, `http://127.0.0.1:8000`, `ws://localhost:8081`, `ws://127.0.0.1:8081`) даже при `NODE_ENV=production`. `DatabaseSeeder` создаёт demo-пользователя через `User::updateOrCreate` (без `UserFactory`/Faker), выдаёт verified email, voice consent и roadmap; E2E `/level` обновлён под текущий flow «интервью → монолог» и не требует пустого consent у seed-пользователя.
+
+**Почему:** полный Docker-профиль собирает web-образ в production, поэтому development-wildcard CSP не действовал; браузер блокировал login и Reverb, а серверные healthchecks были зелёными. `db:seed` внутри production-образа падал на `fake()`, потому что Faker — dev-зависимость; demo-пользователь также не имел roadmap, из-за чего home/roadmap/lesson E2E падали.
+
+**Отвергнуто:** разрешать в production `http://localhost:*`/`ws://localhost:*` (шире, чем нужно, и скрывает неверные порты); включать Faker в production-образ ради сидера (лишняя зависимость в runtime); генерировать roadmap для demo только в E2E-фикстуре (тогда `db:seed` остаётся неполноценным для пользователя).
+
+**Следствие:** `docker compose --profile full up -d` + `db:seed` даёт demo-аккаунт с roadmap, а браузерный smoke проходит 17/17. При смене портов full-profile CSP нужно обновить вместе с compose.
+
+**Файлы:** `frontend/nuxt.config.ts`, `backend/database/seeders/DatabaseSeeder.php`, `backend/tests/Feature/Support/DatabaseSeederTest.php`, `e2e/{level,console}.spec.ts`, `docs/memory/progress.md`
+**Статус:** active
+
+## 2026-12-13 — Cerebras (`gpt-oss-120b`) как основной диалоговый провайдер с `reasoning_effort=low`
+
+**Решение:** в `agent/dialogue.py` провайдер `cerebras` (`gpt-oss-120b`, `https://api.cerebras.ai/v1`) вынесен на первое место в `KNOWN_DIALOGUE_PROVIDERS`, а `_reasoning_effort_for()` теперь возвращает `"low"` и для `cerebras`, и для `groq`. В локальном `.env` задано `LLM_PROVIDER=cerebras` и `ALLOW_SLOW_DIALOGUE_LLM=false`. Асинхронные роли в Laravel (`assessments`, `mistakes`, `goal_review`, `scenario_draft`) остаются на DeepSeek.
+
+**Почему:** живой вызов `https://api.cerebras.ai/v1/chat/completions` показал, что без `reasoning_effort` модель `gpt-oss-120b` на Cerebras применяет дефолт `medium` и расходует ~57 reasoning-токенов до первого видимого слова (при `max_completion_tokens=60` ответ вообще не успел начаться), а `none`/`minimal` API Cerebras отвергает с 400 (`Supported values are 'low', 'medium', and 'high'`). Кроме того, при наличии обоих ключей (`CEREBRAS_API_KEY` и `GROQ_API_KEY`) прежний порядок словаря выбирал `groq`.
+
+**Отвергнуто:** оставлять `_reasoning_effort_for` без `cerebras` и задавать `LLM_REASONING_EFFORT=low` только в `.env` (тогда любая среда без явного override получала бы скрытую задержку на thinking-токенах); переводить на Cerebras также асинхронные задачи Laravel (в `laravel/ai` нет драйвера Cerebras, а DeepSeek в async-ролях уже стабилен и отлажен).
+
+**Файлы:** `agent/dialogue.py`, `agent/test_dialogue_config.py`, `docs/memory/progress.md`
+**Статус:** active
+
+## 2026-12-13 — Диалоговые провайдеры (Cerebras / Groq / DeepSeek) и структура себестоимости
+
+**Решение:** в диалоговом агенте сохраняются все три проверенных провайдера как взаимозаменяемые через `LLM_PROVIDER` (`cerebras` основной, `groq` и `openai` готовые альтернативы, `deepseek` допустим как fallback/эксперимент через `ALLOW_SLOW_DIALOGUE_LLM=true` при сохранении DeepSeek на асинхронных задачах Laravel). Выбор между ними для прода определяется задержкой и стабильностью TTFT под нагрузкой, а не ценой токенов.
+
+**Почему:**
+1. Живой голосовой прогон `deepseek-chat` (2 сессии: урок `practice-3` + сценарий `practice-4`, 39 вызовов LLM, 20 озвученных ходов) показал, что в непиковое время DeepSeek вполне пригоден для живой речи: медиана TTFT `390–391 ms` (среднее `420 ms`, p95 `537–620 ms`, один выброс `1044 ms`), `37.7 tok/s`, prompt cache hit `70.2%`, суммарный `total_turnaround_ms` медиана `1211 ms` (основной вклад — EOU + Deepgram STT `577 ms` и TTS `274 ms`, два выброса до `3.0–3.2 s` из-за `ENDPOINTING_MAX_DELAY_SECONDS=2.5s`). При этом сохраняется риск деградации DeepSeek в пиковые часы (`SLOW_DIALOGUE_PROVIDERS` в `agent/dialogue.py` пока остаётся как страховка).
+2. `PREEMPTIVE_GENERATION=true` удваивает число обращений к LLM (~39 вызовов на 20 озвученных ответов), что стоит учитывать при оценке rate limits и бюджета.
+3. По замеренному объёму за 4.7 мин диалога (`29,734` input / `796` output токенов, `276.3 s` STT, `127.9 s` TTS) >90% стоимости минуты съедает голос (Deepgram Nova-3 STT + Aura-2 TTS ≈ \$0.17–\$0.20 за 10 мин), тогда как вся LLM-часть на 10 мин стоит меньше \$0.015 (DeepSeek Flash ~\$0.004–\$0.008, Groq `gpt-oss-120b` ~\$0.015).
+
+**Отвергнуто:** переключать провайдера диалога только ради экономии на токенах (разница <\$0.01 за 10-минутный урок несопоставима с ценой TTS/STT); убирать `deepseek` из `SLOW_DIALOGUE_PROVIDERS` без замера вечернего/пикового p95 на длинной серии и без живого голосового замера `cerebras` и `groq` в тех же условиях (живой голосовой замер `cerebras` и `groq` ещё предстоит).
+
+**Файлы:** `agent/dialogue.py`, `docs/memory/progress.md`, `docs/memory/gotchas.md`
+**Статус:** active

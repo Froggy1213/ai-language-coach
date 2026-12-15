@@ -1228,7 +1228,6 @@ class TestCreateLlm(unittest.TestCase):
                 base_url="https://api.groq.com/openai/v1",
                 api_key="gsk-groq-789",
                 max_completion_tokens=250,
-                reasoning_effort="low",
             )
 
     @patch("dialogue.HAS_OPENAI", True)

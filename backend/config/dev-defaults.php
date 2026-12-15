@@ -26,4 +26,8 @@ return [
 
     'voice_internal_secret' => '82cba8627ffb6407e152a3baa17f586b85f213cacb9b55b9',
 
+    'reverb_app_key' => 'kirie-local-key',
+
+    'reverb_app_secret' => 'kirie-local-secret',
+
 ];

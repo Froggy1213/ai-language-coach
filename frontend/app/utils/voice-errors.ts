@@ -17,6 +17,7 @@ export function mapVoiceError(failure: CombinedError): string {
       VOICE_START_FAILED: errorsCopy.voiceStartFailed,
       VOICE_DAILY_LIMIT_REACHED: errorsCopy.voiceDailyLimitReached,
       VOICE_ASSESSMENT_LIMIT_REACHED: errorsCopy.voiceAssessmentLimitReached,
+      VOICE_SESSION_ALREADY_ACTIVE: errorsCopy.voiceSessionAlreadyActive,
       LESSON_CARD_NOT_FOUND: errorsCopy.lessonCardNotFound,
       LESSON_CARD_LOCKED: errorsCopy.lessonCardLocked,
       // The catalogue can change between the picker render and the tap.

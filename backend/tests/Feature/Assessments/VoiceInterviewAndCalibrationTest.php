@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Assessments;
 
+use App\Assessments\AnalyzeInterviewAssessment;
 use App\Assessments\AssessmentResult;
 use App\Assessments\CefrAssessor;
 use App\Assessments\LevelCalibrator;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Nuwave\Lighthouse\Testing\MakesGraphQLRequests;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class VoiceInterviewAndCalibrationTest extends TestCase
@@ -232,6 +234,118 @@ class VoiceInterviewAndCalibrationTest extends TestCase
         $this->assertSame(LevelSource::VoiceInterview, $user->level_source);
         $this->assertNotNull($user->level_placed_at);
         $this->assertNotNull($user->roadmap);
+    }
+
+    #[DataProvider('nonCompletedAssessmentStatuses')]
+    public function test_internal_complete_endpoint_does_not_assess_a_failed_or_abandoned_session(VoiceSessionStatus $status): void
+    {
+        $user = User::factory()->create();
+        $session = VoiceSession::factory()->create([
+            'user_id' => $user->getKey(),
+            'lesson_card_id' => null,
+            'scenario_code' => null,
+            'kind' => VoiceSessionKind::Assessment,
+            'status' => $status,
+            'transcript' => [
+                ['turn_id' => 't1', 'transcript' => 'I usually go hiking with my friends.'],
+            ],
+        ]);
+
+        Bus::fake([AnalyzeInterviewAssessment::class]);
+
+        $res = $this->postJson(
+            "/api/internal/sessions/{$session->getKey()}/complete",
+            [
+                'reason' => 'assessment_completed',
+                'user_turns' => 1,
+                'duration_sec' => 90,
+                'transcript' => [
+                    ['role' => 'assistant', 'text' => 'What do you do on weekends?'],
+                    ['role' => 'user', 'text' => 'I usually go hiking with my friends.'],
+                ],
+            ],
+            ['X-Internal-Secret' => 'test-internal-secret'],
+        );
+
+        $res->assertOk()->assertJson([
+            'applied' => false,
+            'assessment_id' => null,
+        ]);
+
+        $this->assertSame($status, $session->fresh()->status);
+        $this->assertSame(0, Assessment::query()->where('voice_session_id', $session->getKey())->count());
+        Bus::assertNotDispatched(AnalyzeInterviewAssessment::class);
+    }
+
+    public function test_internal_complete_endpoint_ensures_assessment_for_an_already_completed_session(): void
+    {
+        $user = User::factory()->create();
+        $session = VoiceSession::factory()->create([
+            'user_id' => $user->getKey(),
+            'lesson_card_id' => null,
+            'scenario_code' => null,
+            'kind' => VoiceSessionKind::Assessment,
+            'status' => VoiceSessionStatus::Completed,
+            'transcript' => [
+                ['turn_id' => 't1', 'transcript' => 'I usually go hiking with my friends.'],
+            ],
+        ]);
+
+        $this->assertSame(0, Assessment::query()->count());
+
+        Bus::fake([AnalyzeInterviewAssessment::class]);
+
+        $payload = [
+            'reason' => 'assessment_completed',
+            'user_turns' => 1,
+            'duration_sec' => 90,
+            'transcript' => [
+                ['role' => 'assistant', 'text' => 'What do you do on weekends?'],
+                ['role' => 'user', 'text' => 'I usually go hiking with my friends.'],
+            ],
+        ];
+
+        $first = $this->postJson(
+            "/api/internal/sessions/{$session->getKey()}/complete",
+            $payload,
+            ['X-Internal-Secret' => 'test-internal-secret'],
+        );
+
+        $first->assertOk()->assertJson(['applied' => false]);
+        $assessmentId = $first->json('assessment_id');
+        $this->assertNotNull($assessmentId);
+
+        $assessment = Assessment::query()->where('voice_session_id', $session->getKey())->sole();
+        $this->assertSame($assessmentId, $assessment->getKey());
+        $this->assertSame(AssessmentStatus::Processing, $assessment->status);
+        $this->assertSame('voice_interview', $assessment->source);
+        Bus::assertDispatchedTimes(AnalyzeInterviewAssessment::class, 1);
+
+        // A redelivered report reuses the existing assessment instead of duplicating it.
+        $second = $this->postJson(
+            "/api/internal/sessions/{$session->getKey()}/complete",
+            $payload,
+            ['X-Internal-Secret' => 'test-internal-secret'],
+        );
+
+        $second->assertOk()->assertJson([
+            'applied' => false,
+            'assessment_id' => $assessmentId,
+        ]);
+
+        $this->assertSame(1, Assessment::query()->where('voice_session_id', $session->getKey())->count());
+        Bus::assertDispatchedTimes(AnalyzeInterviewAssessment::class, 1);
+    }
+
+    /**
+     * @return array<string, array{VoiceSessionStatus}>
+     */
+    public static function nonCompletedAssessmentStatuses(): array
+    {
+        return [
+            'failed' => [VoiceSessionStatus::Failed],
+            'abandoned' => [VoiceSessionStatus::Abandoned],
+        ];
     }
 
     public function test_select_initial_level_and_dismiss_calibration_notice(): void

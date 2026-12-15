@@ -66,6 +66,10 @@ final class ConfirmCustomScenario
         $learnerRole = $this->requireText($input['learnerRole'], 'input.learnerRole', 200);
         $learnerGoal = $this->requireText($input['learnerGoal'], 'input.learnerGoal', 220);
 
+        // A published scenario being edited keeps its generated fields in
+        // `draft_data`; merge them back when the learner confirms.
+        $draft = is_array($scenario->draft_data) ? $scenario->draft_data : [];
+
         $scenario->update([
             'title' => $title,
             'summary' => $summary,
@@ -73,9 +77,15 @@ final class ConfirmCustomScenario
             'register' => $register,
             'setting' => $setting,
             'ai_role' => $aiRole,
+            'ai_goal' => $draft['ai_goal'] ?? $scenario->ai_goal,
             'learner_role' => $learnerRole,
             'learner_goal' => $learnerGoal,
+            'complications' => $draft['complications'] ?? $scenario->complications,
+            'opening_line' => $draft['opening_line'] ?? $scenario->opening_line,
+            'success_criteria' => $draft['success_criteria'] ?? $scenario->success_criteria,
             'useful_phrases' => $phrases,
+            'user_prompt' => $draft['user_prompt'] ?? $scenario->user_prompt,
+            'draft_data' => null,
             'confirmed_at' => Date::now(),
         ]);
 

@@ -142,3 +142,23 @@ Deepgram Aura на шестисекундный ответ приходит пр
 хотя звук был. Лечение: `TURN_FLUSH_DELAY_SECONDS = 5.0` и `TURN_DRAIN_TIMEOUT_SECONDS = 6.0`
 в `agent/session.py` плюс `_attach_uncorrelated_tts` в `turn_tracker.py` для метрики без
 `speech_id`. При смене TTS-провайдера первым делом проверять, что `tts_first_chunk_ms` не опустел.
+
+## 2026-12-10 — Full-profile браузер ломается о CSP, а `db:seed` — о Faker
+
+`docker compose --profile full` собирает Nuxt с `NODE_ENV=production`, поэтому CSP
+`connect-src 'self' https: wss:` не разрешает `http://localhost:8000` и `ws://…:8081`,
+хотя именно на них смотрит full-profile SPA. Healthchecks API/Reverb при этом зелёные:
+запросы режет браузер, и login показывает «сервер недоступен». В `nuxt.config.ts` добавлены
+точные loopback-адреса; при смене портов их нужно менять вместе с compose.
+
+Вторая ловушка: backend-образ ставит Composer с `--no-dev`, поэтому `UserFactory`/`fake()`
+в `php artisan db:seed` падают с `Call to undefined function Database\Factories\fake()`.
+Seed демо-аккаунта должен создавать `User` напрямую; roadmap для него генерируется
+`RoadmapGenerator` после `GrammarPointSeeder`. E2E дополнительно требует, чтобы у demo-пользователя
+были roadmap, а тест `/level` должен принимать оба состояния — consent-гейт и уже записанный consent.
+
+## 2026-12-13 — Full-profile CSP для LiveKit/MinIO и скрытый выбор провайдера в `agent/dialogue.py`
+
+1. **LiveKit `7880` в full-profile CSP:** добавление только `8000` (API) и `8081` (Reverb) в `LOCAL_FULL_PROFILE_CONNECT_SRC` (`frontend/nuxt.config.ts`) не покрыло LiveKit (`ws://…:7880`, `http://…:7880` для `/rtc/validate`) и MinIO (`http://…:9000` для presigned-загрузок `/level`). В браузере это выглядит как таймаут сигнала LiveKit (`could not establish signal connection: room connection has timed out (signal)`), причём `coach_api` и `coach_voice_agent` комнату создают и ждут ученика штатно.
+2. **Автовыбор провайдера сильнее `ALLOW_SLOW_DIALOGUE_LLM=true`:** если в `.env` одновременно заданы `GROQ_API_KEY` (или `CEREBRAS_API_KEY`) и `DEEPSEEK_API_KEY`, но не задан `LLM_PROVIDER`, `create_llm()` в `agent/dialogue.py` игнорирует `ALLOW_SLOW_DIALOGUE_LLM=true` и молча берёт первый быстрый ключ. Для переключения на конкретный провайдер всегда нужен явный `LLM_PROVIDER`.
+3. **Cerebras `gpt-oss-120b` требует `reasoning_effort=low`:** без параметра модель использует дефолт `medium` и тратит ~57 reasoning-токенов до первого слова ответа (при малом `max_completion_tokens` ответ может вообще не начаться), а `none`/`minimal` API Cerebras отклоняет с `400`. В `_reasoning_effort_for()` (`agent/dialogue.py`) `"low"` нужен для обоих провайдеров `gpt-oss-120b` (`groq` и `cerebras`).

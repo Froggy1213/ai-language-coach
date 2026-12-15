@@ -35,8 +35,11 @@ test.describe('Console and network error guards @smoke', () => {
 
     await expect(page).toHaveURL(/\/level$/);
     await expect(page.getByRole('heading', { level: 1, name: 'レベル判定' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: '録音の前に' })).toBeVisible();
-    await expect(page.getByRole('checkbox')).toBeVisible();
+    // The seeded learner may already have consented, in which case the screen
+    // opens on the interview card instead of the consent gate.
+    await expect(
+      page.getByRole('heading', { level: 2, name: /録音の前に|Kirieと2分間話す/ }),
+    ).toBeVisible();
 
     // 5. Assert clean execution
     tracker.assertClean();

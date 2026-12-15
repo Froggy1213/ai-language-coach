@@ -40,10 +40,10 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            // Above the longest job timeout (AnalyzeAssessment runs for up to
-            // 300s): a reservation that expires while the job still runs lets a
-            // second worker process the same job.
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 360),
+            // Above the longest job timeout (AnalyzeVoiceSessionMistakes runs up
+            // to 420s across sequential LLM calls): a reservation that expires
+            // while the job still runs lets a second worker process the same job.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 480),
             'after_commit' => false,
         ],
 
@@ -71,8 +71,8 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            // See the database connection: AnalyzeAssessment may run for 300s.
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 360),
+            // See the database connection: AnalyzeVoiceSessionMistakes may run for 420s.
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 480),
             'block_for' => null,
             'after_commit' => false,
         ],

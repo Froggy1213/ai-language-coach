@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\VoiceSessionStatus;
 use App\Models\VoiceSession;
 use App\Voice\VoiceSessionLifecycle;
 use Illuminate\Http\JsonResponse;
@@ -37,8 +38,14 @@ final class CompleteVoiceSessionController extends Controller
         $durationSec = isset($validated['duration_sec']) ? (int) $validated['duration_sec'] : null;
         $applied = $this->lifecycle->completed($session, $durationSec);
 
+        // A late or duplicated report may reach a session that already ended as
+        // failed or abandoned. Only a session that is completed now may own an
+        // interview assessment, so re-read the row instead of trusting the
+        // status loaded before the transition.
+        $voiceSession->refresh();
+
         $assessment = null;
-        if ($voiceSession->isAssessment()) {
+        if ($voiceSession->status === VoiceSessionStatus::Completed && $voiceSession->isAssessment()) {
             /** @var list<array{role: string, text: string}>|null $dialogue */
             $dialogue = $validated['transcript'] ?? null;
             $userTurns = isset($validated['user_turns']) ? (int) $validated['user_turns'] : null;

@@ -31,6 +31,15 @@ final class PurgeOrphanAudio extends Command
         $keyPrefix = rtrim((string) config('assessments.key_prefix', 'assessments'), '/').'/';
         $orphanKeys = [];
 
+        // One query for the whole scan: checking each S3 object against the
+        // database inside the loop made this job O(objects) round trips.
+        $processingAudioUrls = Assessment::query()
+            ->where('status', AssessmentStatus::Processing)
+            ->pluck('audio_url')
+            ->filter(static fn (mixed $url): bool => is_string($url) && $url !== '')
+            ->values()
+            ->all();
+
         try {
             $paginator = $s3Client->getPaginator('ListObjectsV2', [
                 'Bucket' => $bucket,
@@ -57,10 +66,14 @@ final class PurgeOrphanAudio extends Command
                     }
 
                     // A recording whose assessment is still actively processing must not be deleted.
-                    $isStillProcessing = Assessment::query()
-                        ->where('status', AssessmentStatus::Processing)
-                        ->where('audio_url', 'like', "%{$key}")
-                        ->exists();
+                    $isStillProcessing = false;
+
+                    foreach ($processingAudioUrls as $audioUrl) {
+                        if (str_contains($audioUrl, $key)) {
+                            $isStillProcessing = true;
+                            break;
+                        }
+                    }
 
                     if ($isStillProcessing) {
                         continue;

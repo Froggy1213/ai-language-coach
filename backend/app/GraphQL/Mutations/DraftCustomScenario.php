@@ -5,6 +5,7 @@ namespace App\GraphQL\Mutations;
 use App\Enums\CefrLevel;
 use App\Models\CustomScenario;
 use App\Models\User;
+use App\Scenarios\ScenarioDraft;
 use App\Scenarios\ScenarioDrafter;
 use App\Scenarios\ScenarioRegister;
 use GraphQL\Error\Error;
@@ -102,13 +103,49 @@ final class DraftCustomScenario
             )
             ->delete();
 
-        $attributes = [
-            'language' => (string) $user->target_language,
+        $attributes = $this->draftAttributes($draft, $prompt);
+
+        if ($existing instanceof CustomScenario) {
+            // Editing a published scenario keeps its confirmed columns intact
+            // until the learner confirms the regenerated draft.
+            if ($existing->confirmed_at !== null) {
+                $existing->update(['draft_data' => $attributes]);
+                $scenario = $existing->fresh();
+                assert($scenario instanceof CustomScenario);
+
+                return $scenario->toDraftScenarioContent()->toGraphQLArray();
+            }
+
+            $existing->update([
+                ...$attributes,
+                'draft_data' => null,
+                'confirmed_at' => null,
+            ]);
+            $scenario = $existing->fresh();
+        } else {
+            $scenario = $user->customScenarios()->create([
+                ...$attributes,
+                'language' => (string) $user->target_language,
+                'code' => CustomScenario::generateCode(),
+            ]);
+        }
+
+        assert($scenario instanceof CustomScenario);
+
+        return $scenario->toScenarioContent()->toGraphQLArray();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function draftAttributes(ScenarioDraft $draft, string $prompt): array
+    {
+        return [
             'user_prompt' => $prompt,
             'title' => $draft->title,
             'summary' => $draft->summary,
-            'level' => $draft->level,
-            'register' => $draft->register,
+            'level' => $draft->level->value,
+            'register' => $draft->register->value,
             'setting' => $draft->setting,
             'ai_role' => $draft->aiRole,
             'ai_goal' => $draft->aiGoal,
@@ -118,21 +155,6 @@ final class DraftCustomScenario
             'opening_line' => $draft->openingLine,
             'success_criteria' => $draft->successCriteria,
             'useful_phrases' => $draft->usefulPhrases,
-            'confirmed_at' => null,
         ];
-
-        if ($existing instanceof CustomScenario) {
-            $existing->update($attributes);
-            $scenario = $existing->fresh();
-        } else {
-            $scenario = $user->customScenarios()->create([
-                ...$attributes,
-                'code' => CustomScenario::generateCode(),
-            ]);
-        }
-
-        assert($scenario instanceof CustomScenario);
-
-        return $scenario->toScenarioContent()->toGraphQLArray();
     }
 }

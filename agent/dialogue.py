@@ -9,7 +9,8 @@ the Groq model is a reasoning model, and leaving the parameter out let Groq
 apply its own `medium` default, a hidden thinking pause in front of every reply.
 """
 
-from typing import Any, Dict, Optional
+import re
+from typing import Any, Dict, Optional, Tuple
 
 if __package__:  # imported as `agent.dialogue`
     from .livekit_compat import HAS_OPENAI, openai
@@ -110,30 +111,54 @@ def assert_dialogue_provider_is_suitable(provider: str) -> None:
     )
 
 
-def _reasoning_effort_for(provider: str) -> Optional[str]:
+_REASONING_MODEL_PATTERNS = (
+    re.compile(r"gpt-oss", re.IGNORECASE),
+    re.compile(r"qwen", re.IGNORECASE),
+    re.compile(r"deepseek-r1", re.IGNORECASE),
+    re.compile(r"(?:^|[/:\-_])o[134](?:$|[/:\-_])", re.IGNORECASE),
+)
+
+
+def _is_reasoning_model(model_name: Optional[str]) -> bool:
+    """Return True when `model_name` identifies a reasoning-capable model."""
+    model = (model_name or "").strip()
+    if not model:
+        return False
+    return any(pattern.search(model) for pattern in _REASONING_MODEL_PATTERNS)
+
+
+def _reasoning_effort_for(provider: str, model_name: Optional[str] = None) -> Optional[str]:
     """
     The reasoning effort to send with the dialogue request, if any.
 
-    `openai/gpt-oss-120b` is a reasoning model, but `livekit-plugins-openai` only
-    fills in `reasoning_effort` itself for GPT-5-family model ids
-    (`_supports_reasoning_effort` in the plugin), so the Groq path was sending
-    nothing and Groq applied its own default — medium — which put a hidden
-    thinking pause in front of every reply. `low` is enough for a conversation at
-    this level and is what the latency benchmark points at.
+    `gpt-oss-120b` (on both Groq and Cerebras) is a reasoning model, and
+    `livekit-plugins-openai` only fills in `reasoning_effort` itself for
+    GPT-5-family model ids (`_supports_reasoning_effort` in the plugin), so
+    without an explicit value both providers apply their own default — medium —
+    which puts a hidden thinking pause in front of every reply. `low` is enough
+    for a conversation at this level and keeps TTFT inside the budget.
 
-    `LLM_REASONING_EFFORT` overrides the per-provider default for any provider,
+    Only reasoning-capable models (e.g. `gpt-oss`, `qwen`, `deepseek-r1`,
+    `o1`/`o3`/`o4`) receive `reasoning_effort="low"` by default, so overriding
+    `LLM_MODEL` on `groq`/`cerebras` to a non-reasoning model (like Llama) does
+    not send an unsupported parameter.
+
+    `LLM_REASONING_EFFORT` overrides the per-model default for any provider,
     and `off` omits the parameter entirely. The sentinel is a word rather than an
     empty string because `_env_str` treats blank as absent: a Compose-forwarded
     `LLM_REASONING_EFFORT:` would return the default instead of disabling it, so
     an empty value cannot express "do not send the parameter". `"none"` is never
-    produced here: Groq's GPT-OSS models accept only `low`/`medium`/`high`, and
-    the `"none"` in `benchmarks/dialogue_llm_latency.py` is that harness's own
-    measurement knob, not a value the production dialogue may send.
+    produced here: `gpt-oss-120b` on Groq and Cerebras accepts only
+    `low`/`medium`/`high`, and the `"none"` in `benchmarks/dialogue_llm_latency.py`
+    is that harness's own measurement knob, not a value the production dialogue
+    may send.
     """
     explicit = _env_str(LLM_REASONING_EFFORT_ENV, None)
     if explicit is not None:
         return None if explicit.strip().lower() == "off" else explicit.strip().lower()
-    return "low" if provider == "groq" else None
+    defaults = KNOWN_DIALOGUE_PROVIDERS.get(provider) or {}
+    resolved_model = model_name or defaults.get("model")
+    return "low" if _is_reasoning_model(resolved_model) else None
 
 
 def _max_completion_tokens() -> int:
@@ -173,57 +198,30 @@ def _dialogue_llm(
     is assembled once here instead of three times.
     """
     defaults = KNOWN_DIALOGUE_PROVIDERS.get(provider) or {}
+    resolved_model = model_name or defaults.get("model")
     llm_kwargs: Dict[str, Any] = {
-        "model": model_name or defaults.get("model"),
+        "model": resolved_model,
         # `base_url` is only passed when it is known: an empty string points the
         # client at nowhere, so the vendor endpoint is better left implicit.
         "base_url": base_url or defaults.get("base_url") or None,
         "api_key": api_key,
         "max_completion_tokens": _max_completion_tokens(),
     }
-    reasoning_effort = _reasoning_effort_for(provider)
+    reasoning_effort = _reasoning_effort_for(provider, resolved_model)
     if reasoning_effort is not None:
         llm_kwargs["reasoning_effort"] = reasoning_effort
     return openai.LLM(**llm_kwargs)
 
 
-def create_llm():
+def _resolve_dialogue_config(
+    *, log_selection: bool = False
+) -> Tuple[str, Optional[str], Optional[str], str]:
     """
-    Constructs the dialogue LLM instance for LiveKit AgentSession.
+    Resolve and validate the dialogue LLM configuration from environment variables.
 
-    The dialogue model is fully environment-driven:
-    - LLM_PROVIDER: Candidate provider identifier (e.g. 'deepseek', 'openai', 'groq',
-      or any OpenAI-compatible provider). If unset, it is inferred from the keys
-      that are present — fastest known provider first, not whichever key happens
-      to be set, so adding a Groq key changes the model that runs.
-    - LLM_MODEL: Model identifier (e.g. 'deepseek-chat', 'gpt-4o-mini', 'llama-3.3-70b-versatile').
-      Defaults per provider.
-    - LLM_BASE_URL: OpenAI-compatible endpoint URL (e.g. 'https://api.deepseek.com',
-      'https://api.groq.com/openai/v1', or provider default).
-    - API keys: Resolved from universal override LLM_API_KEY or provider-specific keys
-      (DEEPSEEK_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, or {PROVIDER}_API_KEY).
-
-    Why OpenAI-compatible interface?
-    LiveKit Agents' `livekit-plugins-openai` (`openai.LLM`) natively implements the
-    streaming LLM protocol used by AgentSession. All candidate providers evaluated
-    in the dialogue latency benchmark (DeepSeek, OpenAI, Groq, Together, OpenRouter)
-    provide OpenAI-compatible chat completion endpoints. By driving provider, model,
-    and base_url from environment variables, applying the benchmark's conclusion
-    requires only updating environment configuration (in docker-compose.yml or .env)
-    without touching code or rebuilding containers.
-
-    Reasoning effort is part of that decision, not an afterthought. The Groq
-    model is a reasoning model, and the plugin's auto-default does not recognise
-    its id, so the request used to carry no effort setting at all and Groq fell
-    back to medium — latency the benchmark never measured, hidden before the
-    first token. `_reasoning_effort_for` now sends `low` on Groq (and nothing on
-    the non-reasoning providers), with `LLM_REASONING_EFFORT` as the override and
-    `off` as the way to omit the field. `"none"` is deliberately not one of the
-    values: Groq's GPT-OSS models only accept `low`/`medium`/`high`.
+    Pure configuration resolution (no network I/O and no SDK construction) so
+    startup sanity checks and `create_llm()` share one source of truth.
     """
-    if not HAS_OPENAI:
-        raise RuntimeError("livekit-plugins-openai is required for LLM integration")
-
     explicit_provider = (_env_str("LLM_PROVIDER", "") or "").lower()
     model_name = _env_str("LLM_MODEL", None)
     base_url = _env_str("LLM_BASE_URL", None)
@@ -255,7 +253,7 @@ def create_llm():
             if not base_url:
                 raise ValueError(f"LLM_BASE_URL is required when LLM_PROVIDER is '{provider}', which the worker has no default endpoint for")
 
-        return _dialogue_llm(provider, model_name, base_url, api_key)
+        return provider, model_name, base_url, api_key
 
     # Nothing named: infer from the keys present, fastest known provider first.
     # The order matters — auto-detection that prefers "whichever key exists"
@@ -269,14 +267,15 @@ def create_llm():
         if not api_key:
             continue
 
-        logger.info(
-            "LLM_PROVIDER is unset; using %s from %s. Set LLM_PROVIDER explicitly so the "
-            "dialogue model is a decision rather than a side effect of which key is present.",
-            provider,
-            config["key_var"],
-        )
+        if log_selection:
+            logger.info(
+                "LLM_PROVIDER is unset; using %s from %s. Set LLM_PROVIDER explicitly so the "
+                "dialogue model is a decision rather than a side effect of which key is present.",
+                provider,
+                config["key_var"],
+            )
 
-        return _dialogue_llm(provider, model_name, base_url, api_key)
+        return provider, model_name, base_url, api_key
 
     # Nothing fast is keyed. The only configuration left is a disqualified
     # provider, which is either refused or — with the override set — actually
@@ -286,18 +285,78 @@ def create_llm():
     slow_key = llm_key or _env_str("DEEPSEEK_API_KEY", None)
     if slow_key:
         assert_dialogue_provider_is_suitable("deepseek")
-        logger.warning(
-            "The dialogue is running on deepseek because %s is the only configured provider.",
-            ALLOW_SLOW_DIALOGUE_ENV,
-        )
+        if log_selection:
+            logger.warning(
+                "The dialogue is running on deepseek because %s is the only configured provider.",
+                ALLOW_SLOW_DIALOGUE_ENV,
+            )
 
-        return _dialogue_llm("deepseek", model_name, base_url, slow_key)
+        return "deepseek", model_name, base_url, slow_key
 
     raise ValueError(
         "No dialogue LLM is configured. Set LLM_PROVIDER and its key "
         f"({KNOWN_DIALOGUE_PROVIDERS['groq']['key_var']} / "
+        f"{KNOWN_DIALOGUE_PROVIDERS['cerebras']['key_var']} / "
         f"{KNOWN_DIALOGUE_PROVIDERS['openai']['key_var']} / LLM_API_KEY)."
     )
+
+
+def validate_dialogue_config() -> Dict[str, Optional[str]]:
+    """
+    Validate dialogue LLM provider/key/model configuration without network I/O.
+
+    Returns a non-secret summary (`provider`, `model`, `base_url`) on success or
+    raises `ValueError` when the deployment configuration is incomplete or unsafe.
+    """
+    provider, model_name, base_url, _ = _resolve_dialogue_config(log_selection=False)
+    defaults = KNOWN_DIALOGUE_PROVIDERS.get(provider) or {}
+    return {
+        "provider": provider,
+        "model": model_name or defaults.get("model"),
+        "base_url": base_url or defaults.get("base_url") or None,
+    }
+
+
+def create_llm():
+    """
+    Constructs the dialogue LLM instance for LiveKit AgentSession.
+
+    The dialogue model is fully environment-driven:
+    - LLM_PROVIDER: Candidate provider identifier (e.g. 'deepseek', 'openai', 'groq',
+      or any OpenAI-compatible provider). If unset, it is inferred from the keys
+      that are present — fastest known provider first, not whichever key happens
+      to be set, so adding a Groq key changes the model that runs.
+    - LLM_MODEL: Model identifier (e.g. 'deepseek-chat', 'gpt-4o-mini', 'llama-3.3-70b-versatile').
+      Defaults per provider.
+    - LLM_BASE_URL: OpenAI-compatible endpoint URL (e.g. 'https://api.deepseek.com',
+      'https://api.groq.com/openai/v1', or provider default).
+    - API keys: Resolved from universal override LLM_API_KEY or provider-specific keys
+      (DEEPSEEK_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, or {PROVIDER}_API_KEY).
+
+    Why OpenAI-compatible interface?
+    LiveKit Agents' `livekit-plugins-openai` (`openai.LLM`) natively implements the
+    streaming LLM protocol used by AgentSession. All candidate providers evaluated
+    in the dialogue latency benchmark (DeepSeek, OpenAI, Groq, Together, OpenRouter)
+    provide OpenAI-compatible chat completion endpoints. By driving provider, model,
+    and base_url from environment variables, applying the benchmark's conclusion
+    requires only updating environment configuration (in docker-compose.yml or .env)
+    without touching code or rebuilding containers.
+
+    Reasoning effort is part of that decision, not an afterthought. The Groq
+    model is a reasoning model, and the plugin's auto-default does not recognise
+    its id, so the request used to carry no effort setting at all and Groq fell
+    back to medium — latency the benchmark never measured, hidden before the
+    first token. `_reasoning_effort_for` now sends `low` for reasoning-capable
+    models (and nothing for non-reasoning models), with `LLM_REASONING_EFFORT`
+    as the override and `off` as the way to omit the field. `"none"` is
+    deliberately not one of the values: Groq's GPT-OSS models only accept
+    `low`/`medium`/`high`.
+    """
+    if not HAS_OPENAI:
+        raise RuntimeError("livekit-plugins-openai is required for LLM integration")
+
+    provider, model_name, base_url, api_key = _resolve_dialogue_config(log_selection=True)
+    return _dialogue_llm(provider, model_name, base_url, api_key)
 
 
 __all__ = [
@@ -313,4 +372,5 @@ __all__ = [
     "_reasoning_effort_for",
     "assert_dialogue_provider_is_suitable",
     "create_llm",
+    "validate_dialogue_config",
 ]

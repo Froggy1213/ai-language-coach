@@ -243,20 +243,27 @@ class TestProductionStartupGuardAndRedirects(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             agent.assert_production_config()
 
-    def test_assert_production_config_passes_with_valid_production_settings(self):
-        env = {
+    def _valid_prod_env(self):
+        return {
             "APP_ENV": "production",
             "VOICE_INTERNAL_SECRET": "prod-only-voice-secret-1234567890",
+            "LIVEKIT_URL": "wss://livekit.kirie.example",
+            "LIVEKIT_API_KEY": "prod-livekit-key",
             "LIVEKIT_API_SECRET": "prod-only-livekit-secret-1234567890",
             "BACKEND_INTERNAL_URL": "https://api.kirie.internal",
+            "DEEPGRAM_API_KEY": "dg-prod-key",
+            "GROQ_API_KEY": "gsk-prod-key",
         }
-        with patch.dict(os.environ, env, clear=True):
+
+    def test_assert_production_config_passes_with_valid_production_settings(self):
+        with patch.dict(os.environ, self._valid_prod_env(), clear=True):
             agent.assert_production_config()
 
     def test_assert_production_config_rejects_dev_defaults_and_docker_host(self):
         env = {
-            "APP_ENV": "production",
+            **self._valid_prod_env(),
             "VOICE_INTERNAL_SECRET": agent._DEV_DEFAULT_VOICE_INTERNAL_SECRET,
+            "LIVEKIT_API_KEY": "devkey",
             "LIVEKIT_API_SECRET": agent._DEV_DEFAULT_LIVEKIT_API_SECRET,
             "BACKEND_INTERNAL_URL": "http://host.docker.internal:8000",
         }
@@ -266,6 +273,7 @@ class TestProductionStartupGuardAndRedirects(unittest.TestCase):
 
         msg = str(raised.exception)
         self.assertIn("VOICE_INTERNAL_SECRET", msg)
+        self.assertIn("LIVEKIT_API_KEY", msg)
         self.assertIn("LIVEKIT_API_SECRET", msg)
         self.assertIn("host.docker.internal", msg)
 
@@ -273,6 +281,8 @@ class TestProductionStartupGuardAndRedirects(unittest.TestCase):
         env = {
             "APP_ENV": "production",
             "VOICE_INTERNAL_SECRET": "",
+            "LIVEKIT_URL": "",
+            "LIVEKIT_API_KEY": "",
             "LIVEKIT_API_SECRET": "   ",
             "BACKEND_INTERNAL_URL": "ftp://invalid.internal",
         }
@@ -282,8 +292,132 @@ class TestProductionStartupGuardAndRedirects(unittest.TestCase):
 
         msg = str(raised.exception)
         self.assertIn("VOICE_INTERNAL_SECRET", msg)
+        self.assertIn("LIVEKIT_URL", msg)
+        self.assertIn("LIVEKIT_API_KEY", msg)
         self.assertIn("LIVEKIT_API_SECRET", msg)
         self.assertIn("BACKEND_INTERNAL_URL", msg)
+        self.assertIn("DEEPGRAM_API_KEY", msg)
+        self.assertIn("No dialogue LLM is configured", msg)
+
+    def test_assert_production_config_rejects_loopback_backend_and_slow_llm(self):
+        for loopback_url in ("http://localhost:8000", "http://127.0.0.1:8000"):
+            env = {
+                **self._valid_prod_env(),
+                "BACKEND_INTERNAL_URL": loopback_url,
+            }
+            env.pop("GROQ_API_KEY", None)
+            env["DEEPSEEK_API_KEY"] = "sk-deepseek"
+            with patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(RuntimeError) as raised:
+                    agent.assert_production_config()
+            msg = str(raised.exception)
+            self.assertIn("BACKEND_INTERNAL_URL", msg)
+            self.assertIn("latency budget", msg)
+
+
+class TestSessionRuntimeErrorAndDrain(unittest.TestCase):
+    """Runtime @session.on('error') reporting, drain budget, and disconnect shutdown."""
+
+    def test_turn_drain_timeout_covers_internal_retry_budget(self):
+        self.assertGreaterEqual(session.TURN_DRAIN_TIMEOUT_SECONDS, 16.0)
+
+    def test_entrypoint_session_error_reports_fail_and_shuts_down_on_unrecoverable_error(self):
+        for component_key, expected_reason in (
+            ("stt", "stt_failed"),
+            ("llm", "llm_failed"),
+            ("tts", "tts_failed"),
+        ):
+            handlers = {}
+
+            class _FakeAgentSession:
+                def __init__(self, **kwargs):
+                    pass
+
+                def on(self, event_name):
+                    def _decorator(fn):
+                        handlers.setdefault(event_name, []).append(fn)
+                        return fn
+                    return _decorator
+
+                async def start(self, room=None, agent=None):
+                    return None
+
+                async def say(self, text, allow_interruptions=True):
+                    return None
+
+            stt_obj = object()
+            llm_obj = object()
+            tts_obj = object()
+            source_obj = {"stt": stt_obj, "llm": llm_obj, "tts": tts_obj}[component_key]
+
+            ctx = MagicMock()
+            ctx.room = MagicMock()
+            ctx.room.name = f"lesson-err-{component_key}"
+            ctx.room.remote_participants = {"learner": SimpleNamespace(identity="learner")}
+            ctx.job = MagicMock()
+            ctx.job.metadata = json.dumps({"session_id": 91, "room_name": ctx.room.name, "kind": "lesson"})
+            ctx.connect = AsyncMock()
+            ctx.wait_for_participant = AsyncMock()
+            ctx.shutdown = MagicMock()
+            shutdown_callbacks = []
+            ctx.add_shutdown_callback = lambda cb: shutdown_callbacks.append(cb)
+
+            async def _run():
+                with (
+                    patch.object(session, "USE_AGENT_SESSION", True),
+                    patch.object(session, "Agent", MagicMock()),
+                    patch.object(session, "AgentSession", _FakeAgentSession),
+                    patch.object(session, "_load_vad", return_value=MagicMock()),
+                    patch.object(session, "create_stt", return_value=stt_obj),
+                    patch.object(session, "create_llm", return_value=llm_obj),
+                    patch.object(session, "create_tts", return_value=tts_obj),
+                    patch.object(session, "build_turn_handling", return_value=MagicMock()),
+                    patch.object(session, "report_session_failure", new_callable=AsyncMock) as mock_fail,
+                ):
+                    await session.entrypoint(ctx)
+                    err_handler = handlers["error"][0]
+
+                    # Recoverable errors must not terminate the live session.
+                    err_handler(SimpleNamespace(source=source_obj, error=RuntimeError("transient"), recoverable=True))
+                    await asyncio.sleep(0)
+                    mock_fail.assert_not_awaited()
+                    ctx.shutdown.assert_not_called()
+
+                    # Unrecoverable error triggers /fail and shutdown once.
+                    err_handler(SimpleNamespace(source=source_obj, error=RuntimeError("fatal"), recoverable=False))
+                    err_handler(SimpleNamespace(source=source_obj, error=RuntimeError("duplicate"), recoverable=False))
+                    await asyncio.sleep(0.02)
+
+                    mock_fail.assert_awaited_once_with(91, expected_reason)
+                    ctx.shutdown.assert_called_once_with(reason=expected_reason)
+
+                    for cb in shutdown_callbacks:
+                        await cb()
+
+            asyncio.run(_run())
+
+    def test_immediate_participant_disconnect_uses_async_shutdown_without_error(self):
+        ctx = MagicMock()
+        ctx.room = MagicMock()
+        ctx.room.remote_participants = {}
+        ctx.shutdown = MagicMock()
+        handlers = {}
+
+        def fake_on(event_name):
+            def _decorator(fn):
+                handlers[event_name] = fn
+                return fn
+            return _decorator
+
+        ctx.room.on = MagicMock(side_effect=fake_on)
+
+        async def _run():
+            session._register_participant_disconnect(ctx, "room-now", grace_seconds=0.0)
+            handlers["participant_disconnected"](SimpleNamespace(identity="learner-1"))
+            await asyncio.sleep(0.01)
+            ctx.shutdown.assert_called_once_with(reason="participant_disconnected")
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

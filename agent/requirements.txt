@@ -3,11 +3,11 @@
 # the plugins version-lock to it. Left open-ended, a later `pip install` could
 # pull a 2.x with a different entrypoint API into a container that still reports
 # itself healthy.
-livekit-agents>=1.8.4,<2.0
-livekit-plugins-deepgram>=1.8.4,<2.0
-livekit-plugins-cartesia>=1.8.4,<2.0
-livekit-plugins-openai>=1.8.4,<2.0
-livekit-plugins-silero>=1.8.4,<2.0
+livekit-agents>=1.8.4,<1.9.0
+livekit-plugins-deepgram>=1.8.4,<1.9.0
+livekit-plugins-cartesia>=1.8.4,<1.9.0
+livekit-plugins-openai>=1.8.4,<1.9.0
+livekit-plugins-silero>=1.8.4,<1.9.0
 
 # Used directly by agent.py to report a failed session to Laravel. The plugins
 # bring their own HTTP client, but that is an implementation detail of theirs.

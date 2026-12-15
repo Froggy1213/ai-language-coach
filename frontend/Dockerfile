@@ -14,7 +14,7 @@
 # variables when the container starts; frontend/.env is excluded via .dockerignore
 # so a developer's localhost URLs can never be baked into an image.
 
-ARG NODE_VERSION=24
+ARG NODE_VERSION=22
 
 # ---------------------------------------------------------------------------
 # Stage 1 — deps: install exactly what the lockfile pins.

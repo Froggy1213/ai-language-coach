@@ -21,6 +21,10 @@ async function ensureCsrfCookie(backendUrl: string, force = false): Promise<void
   // once; they need one cookie between them, not one request each.
   csrfCookieRequest ??= fetch(`${backendUrl}/sanctum/csrf-cookie`, {
     credentials: 'include',
+  }).then((response) => {
+    if (!response.ok) {
+      throw new Error(`CSRF cookie request failed with status ${response.status}`)
+    }
   }).finally(() => {
     csrfCookieRequest = null
   })

@@ -135,6 +135,10 @@ if should_run api; then
         -e APP_ENV=production \
         -e APP_DEBUG=false \
         -e "APP_KEY=base64:$(openssl rand -base64 32)" \
+        -e "LIVEKIT_API_SECRET=$(openssl rand -hex 24)" \
+        -e "VOICE_INTERNAL_SECRET=$(openssl rand -hex 24)" \
+        -e MAIL_MAILER=resend \
+        -e RESEND_API_KEY=re_verify_placeholder \
         -e SESSION_SECURE_COOKIE=true \
         -e CORS_ALLOWED_ORIGINS=https://verify.example \
         -e CACHE_STORE=array \

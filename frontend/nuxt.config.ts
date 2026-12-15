@@ -1,6 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
+import { LOCAL_FULL_PROFILE_CONNECT_SRC } from './shared/csp'
 
 const isProduction = process.env.NODE_ENV === 'production'
+const allowLocalCsp = process.env.NUXT_ALLOW_LOCAL_CSP === 'true'
 
 // Pre-paint theme bootstrap script. Keep this constant in sync with the
 // SHA-256 hash below.
@@ -15,7 +17,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
-  `connect-src 'self' https: wss:${isProduction ? '' : ' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'}`,
+  `connect-src 'self' https: wss:${allowLocalCsp ? ` ${LOCAL_FULL_PROFILE_CONNECT_SRC.join(' ')}` : ''}${isProduction ? '' : ' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*'}`,
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -34,6 +36,8 @@ export default defineNuxtConfig({
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
         'Content-Security-Policy': contentSecurityPolicy,
+        // Keep lowercase so Nitro's `/_nuxt/**` immutable rule overrides cleanly via defu.
+        'cache-control': 'no-cache, no-store, must-revalidate',
         ...(isProduction
           ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }
           : {}),
@@ -112,11 +116,6 @@ export default defineNuxtConfig({
         host: 'localhost',
         port: 8080,
         scheme: 'http',
-      },
-      // Self-hosted LiveKit; direct WebRTC from the browser.
-      // Overridden by NUXT_PUBLIC_LIVEKIT_URL.
-      livekit: {
-        url: 'ws://localhost:7880',
       },
     },
   },

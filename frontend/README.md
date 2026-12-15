@@ -156,7 +156,7 @@ Configuration is declared in `nuxt.config.ts` under `runtimeConfig.public` and c
 | `NUXT_PUBLIC_REVERB_HOST` | `localhost` | Reverb WebSocket host. |
 | `NUXT_PUBLIC_REVERB_PORT` | `8080` | Reverb WebSocket port (`8081` in Docker `--profile full`). |
 | `NUXT_PUBLIC_REVERB_SCHEME` | `http` | Reverb protocol scheme (`http` or `https`). |
-| `NUXT_PUBLIC_LIVEKIT_URL` | `ws://localhost:7880` | LiveKit Server WebRTC signaling endpoint. |
+| `NUXT_ALLOW_LOCAL_CSP` | unset (`false`) | Opt-in (`true`) to allow loopback HTTP/WS origins in production CSP (used by Docker `--profile full`). |
 
 ## Scripts
 

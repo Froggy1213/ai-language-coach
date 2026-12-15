@@ -295,6 +295,10 @@ final class VoiceSessionLifecycle
      * Idempotently create an `Assessment` row for a completed assessment voice session
      * and dispatch `AnalyzeInterviewAssessment`.
      *
+     * Only a session that actually reached `completed` qualifies: a late or
+     * duplicated completion report for a failed/abandoned session must not
+     * produce an assessment from a conversation that never finished.
+     *
      * @param  list<array{role: string, text: string}>|null  $dialogue
      */
     public function ensureInterviewAssessment(int $sessionId, ?array $dialogue = null, ?int $userTurns = null): ?Assessment
@@ -305,7 +309,11 @@ final class VoiceSessionLifecycle
                 ->lockForUpdate()
                 ->first();
 
-            if (! $session instanceof VoiceSession || ! $session->isAssessment()) {
+            if (
+                ! $session instanceof VoiceSession
+                || $session->status !== VoiceSessionStatus::Completed
+                || ! $session->isAssessment()
+            ) {
                 return null;
             }
 
@@ -321,6 +329,10 @@ final class VoiceSessionLifecycle
         ?array $dialogue = null,
         ?int $userTurns = null,
     ): ?Assessment {
+        if ($session->status !== VoiceSessionStatus::Completed) {
+            return null;
+        }
+
         $existing = Assessment::query()
             ->where('voice_session_id', $session->getKey())
             ->first();

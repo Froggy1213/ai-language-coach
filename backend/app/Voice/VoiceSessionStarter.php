@@ -12,10 +12,12 @@ use App\Scenarios\ScenarioContent;
 use GraphQL\Error\Error;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Reserves and provisions the session behind `requestVoiceToken` (plan §5).
@@ -40,6 +42,7 @@ final class VoiceSessionStarter
         private readonly VoiceSessionQuota $quota,
         private readonly VoiceAgentDispatcher $dispatcher,
         private readonly VoiceSessionLifecycle $lifecycle,
+        private readonly LiveKitApi $api,
     ) {}
 
     /**
@@ -49,6 +52,12 @@ final class VoiceSessionStarter
      */
     public function start(User $user, PracticeSubject $subject): VoiceSession
     {
+        // A learner who walked away leaves the row `active` until LiveKit's
+        // empty timeout, which would block a different subject for minutes.
+        // Checking LiveKit is a network call, so it happens before — never
+        // inside — the reservation transaction.
+        $this->abandonActiveSessionsWithoutAgent($user);
+
         /** @var VoiceSession $session */
         $session = DB::transaction(function () use ($user, $subject): VoiceSession {
             // Locking the user's row serialises concurrent start attempts for
@@ -156,6 +165,36 @@ final class VoiceSessionStarter
         $this->lifecycle->activate($session->getKey());
 
         return $session->refresh();
+    }
+
+    /**
+     * Retire active sessions whose room no longer has an agent.
+     *
+     * Navigating away closes the browser's connection but leaves the row
+     * `active` until LiveKit's empty timeout fires, so a start for a different
+     * subject would otherwise be refused by the one-live-session guard even
+     * though nobody is in the old room. A session is only abandoned when
+     * LiveKit positively reports no agent participant: a connection failure or
+     * an API error leaves the row alone and lets the guard answer as before,
+     * because an unreadable room state must never end a live conversation.
+     */
+    private function abandonActiveSessionsWithoutAgent(User $user): void
+    {
+        $activeSessions = $user->voiceSessions()
+            ->where('status', VoiceSessionStatus::Active)
+            ->get();
+
+        foreach ($activeSessions as $session) {
+            try {
+                $agentPresent = $this->api->participants($session->room_name) !== [];
+            } catch (ConnectionException|RuntimeException) {
+                continue;
+            }
+
+            if (! $agentPresent) {
+                $this->lifecycle->abandoned($session->getKey());
+            }
+        }
     }
 
     /**

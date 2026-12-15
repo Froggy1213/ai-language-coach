@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getResponseHeader, setResponseHeader } from 'h3'
+import { appendCspDirectiveTokens, LOCAL_FULL_PROFILE_CONNECT_SRC } from '../../shared/csp'
 
 const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
 const SRC_ATTR_RE = /\bsrc\s*=/i
@@ -63,22 +64,14 @@ export default defineNitroPlugin((nitroApp) => {
     }
 
     const hashes = inlineScriptHashes(response.body)
-    if (hashes.length === 0) {
-      return
+    let updated = appendCspDirectiveTokens(existing, 'script-src', hashes)
+
+    if (process.env.NUXT_ALLOW_LOCAL_CSP === 'true') {
+      updated = appendCspDirectiveTokens(updated, 'connect-src', LOCAL_FULL_PROFILE_CONNECT_SRC)
     }
 
-    const updated = existing.replace(/(^|;\s*)script-src\s+([^;]+)/i, (_full, prefix: string, value: string) => {
-      const tokens = value.trim().split(/\s+/)
-      const seen = new Set(tokens)
-      for (const hash of hashes) {
-        if (!seen.has(hash)) {
-          tokens.push(hash)
-          seen.add(hash)
-        }
-      }
-      return `${prefix}script-src ${tokens.join(' ')}`
-    })
-
-    setResponseHeader(event, 'Content-Security-Policy', updated)
+    if (updated !== existing) {
+      setResponseHeader(event, 'Content-Security-Policy', updated)
+    }
   })
 })

@@ -49,8 +49,8 @@ Data is retained only as long as pedagogically or operationally required:
 |---|---|---|---|---|---|
 | **Assessment Audio** | N/A | N/A | Processing duration (< 5 min) | `AnalyzeAssessment` job | Deleted from S3 immediately upon successful transcription and assessment. |
 | **Orphan Assessment Audio** | `privacy.orphan_audio_retention_days` | `PRIVACY_ORPHAN_AUDIO_RETENTION_DAYS` | 7 days | `privacy:purge-orphan-audio` (daily) | Safety net for recordings whose analysis job died or was abandoned before deletion. Purges S3 files older than the threshold that have no matching assessment row in `processing`. |
-| **Session Transcripts** | `privacy.transcript_retention_days` | `PRIVACY_TRANSCRIPT_RETENTION_DAYS` | 90 days | `privacy:purge-transcripts` (daily) | Clears `voice_sessions.transcript` for sessions older than 90 days. Keeps the session row, duration, status, mistakes, and review items (the learner's pedagogical progress). |
-| **Onboarding Assessment Transcripts** | `privacy.transcript_retention_days` | `PRIVACY_TRANSCRIPT_RETENTION_DAYS` | 90 days | `privacy:purge-transcripts` (daily) | Removes `assessments.raw_data.transcript` for assessments older than 90 days while keeping the CEFR level, pronunciation evidence and analysis summary in the same JSON column. |
+| **Session Transcripts** | `privacy.transcript_retention_days` | `PRIVACY_TRANSCRIPT_RETENTION_DAYS` | 90 days | `privacy:purge-transcripts` (daily) | Clears `voice_sessions.transcript` for sessions older than 90 days. Keeps the session row, duration, status, mistakes (including short `mistakes.user_utterance` excerpts), and review items (the learner's pedagogical progress) until account deletion. |
+| **Onboarding Assessment Transcripts** | `privacy.transcript_retention_days` | `PRIVACY_TRANSCRIPT_RETENTION_DAYS` | 90 days | `privacy:purge-transcripts` (daily) | Removes both `assessments.raw_data.transcript` and `assessments.raw_data.dialogue` for assessments older than 90 days while keeping the CEFR level, pronunciation evidence and analysis summary in the same JSON column. |
 | **Subscription Presence** | `lighthouse.subscriptions.storage_ttl` | `LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL` | 3600 seconds (1 hour) | Redis key TTL | Redis keys expire automatically to prevent unbounded subscriber accumulation. |
 
 ### Scheduled Purge Commands
@@ -127,7 +127,7 @@ Operationally, the user's account deletion is final upon execution, while any re
 ## 5. What Learners Should Expect Operationally
 
 - **Immediate Access Revocation**: Upon confirmation, authentication sessions and tokens are immediately invalidated, and the user is redirected to `/login`.
-- **Permanent Data Deletion**: User profile details, active and archived roadmaps, lesson history, audio transcripts, grammar mistakes, and spaced repetition schedules are permanently deleted from primary databases.
+- **Permanent Data Deletion**: User profile details, active and archived roadmaps, lesson history, audio transcripts, grammar mistakes (including `mistakes.user_utterance` excerpts), and spaced repetition schedules are permanently deleted from primary databases.
 - **Shared Reference Data Preserved**: Canonical CEFR grammar points in `grammar_points` are shared pedagogical reference data and remain untouched.
 
 ---

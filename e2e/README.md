@@ -22,7 +22,7 @@ It guards against full-stack integration defects that cannot be surfaced by back
 
 ### 1. Fully Containerized Stack (`docker compose --profile full`)
 
-Ensure all 9 containers are running and healthy:
+Ensure all 10 long-running containers are running and healthy (plus the one-shot `migrations` and `minio-init` containers, which exit after their job):
 ```bash
 docker compose --profile full up -d
 docker ps
