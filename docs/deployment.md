@@ -26,7 +26,7 @@ AWS path and what it needs that this one does not.
 | `mysql` | `mysql:8.4` | database, loopback-only |
 | `redis` | `redis:7-alpine` | queues, cache, Lighthouse subscription registry |
 | `minio` | `quay.io/minio/minio` | object storage **if** you are not using S3 |
-| `livekit` | `livekit/livekit-server:v1.8.4` | media server **if** you are not running the separate node |
+| `livekit` | `livekit/livekit-server:v1.13.1` | media server **if** you are not running the separate node |
 | `voice-agent` | `ai-language-coach-agent` | Python `livekit-agents` worker |
 
 The same `api` image fills four roles; only the command differs. That is why a
@@ -47,7 +47,7 @@ during one.
   block UDP. The recommended deployment is the dedicated node in `infra/livekit/`
   with `wss://livekit.example.com`; the bundled `livekit` service is a
   development server and has no TURN.
-- **Provider keys** for Deepgram (speech-to-text & TTS), **Groq** (`GROQ_API_KEY`, primary dialogue LLM with `LLM_PROVIDER=groq`), **DeepSeek** (`DEEPSEEK_API_KEY`, async CEFR assessment and mistake analysis), and **Resend** (`RESEND_API_KEY`, verification & password-reset email).
+- **Provider keys** for Deepgram (speech-to-text & TTS), **Groq** (`GROQ_API_KEY`, primary dialogue LLM with `LLM_PROVIDER=groq`), **OpenRouter** (`OPENROUTER_API_KEY`, async CEFR assessment, mistake analysis, goal review, and scenario drafting — or override back to direct DeepSeek via `*_PROVIDER=deepseek` and `DEEPSEEK_API_KEY`), and **Resend** (`RESEND_API_KEY`, verification & password-reset email).
 
 If you run `livekit` on the same EC2 host as the rest of the stack (single-host MVP without Terraform):
 - Open EC2 Security Group ports: `80/tcp`, `443/tcp` (Caddy TLS/ACME), `7881/tcp` (WebRTC ICE/TCP), `7882/udp` (WebRTC muxed UDP; plus `50000-50200/udp` if configured), and `22/tcp` restricted to your IP.

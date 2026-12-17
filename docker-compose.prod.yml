@@ -116,7 +116,16 @@ x-prod-laravel-environment: &prod-laravel-environment
   # transcription of the onboarding recording and an analysis model for the CEFR
   # judgement; neither has a development fallback that would work.
   DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:?set DEEPGRAM_API_KEY}
-  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?set DEEPSEEK_API_KEY}
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  ASSESSMENT_ANALYSIS_PROVIDER: ${ASSESSMENT_ANALYSIS_PROVIDER:-openrouter}
+  ASSESSMENT_ANALYSIS_MODEL: ${ASSESSMENT_ANALYSIS_MODEL:-deepseek/deepseek-chat}
+  MISTAKE_ANALYSIS_PROVIDER: ${MISTAKE_ANALYSIS_PROVIDER:-openrouter}
+  MISTAKE_ANALYSIS_MODEL: ${MISTAKE_ANALYSIS_MODEL:-deepseek/deepseek-chat}
+  GOAL_REVIEW_PROVIDER: ${GOAL_REVIEW_PROVIDER:-openrouter}
+  GOAL_REVIEW_MODEL: ${GOAL_REVIEW_MODEL:-deepseek/deepseek-chat}
+  SCENARIO_DRAFT_PROVIDER: ${SCENARIO_DRAFT_PROVIDER:-openrouter}
+  SCENARIO_DRAFT_MODEL: ${SCENARIO_DRAFT_MODEL:-deepseek/deepseek-chat}
 
   # Sessions are shared state between php-fpm processes here, so the database
   # driver the development stack uses is right, while the queue is Redis because
@@ -307,8 +316,10 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      # Read by docker/Caddyfile as {$APP_DOMAIN}.
+      # Read by docker/Caddyfile as {$APP_DOMAIN} (and optional {$LIVEKIT_DOMAIN} / {$STORAGE_DOMAIN}).
       APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:-}
+      STORAGE_DOMAIN: ${STORAGE_DOMAIN:-}
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       # Certificates and ACME state: without a volume, every recreate requests a

@@ -119,16 +119,21 @@ x-laravel-environment: &laravel-environment
   REVERB_PORT: 8081
   REVERB_SCHEME: http
 
-  # The async analysis (CEFR assessment and the post-session mistake list) runs
-  # through `laravel/ai` against DeepSeek. The image excludes backend/.env, so
-  # without this the job reaches api.deepseek.com unauthenticated: every session
-  # then ends with an empty mistake list that the reflect screen presents as a
-  # flawless conversation. Forwarded rather than defaulted, so a stack without a
-  # key fails visibly instead of quietly analysing nothing.
+  # The async analysis (CEFR assessment, mistake list, goal review, scenario
+  # drafting) runs through `laravel/ai` against OpenRouter (or DeepSeek if
+  # overridden). The image excludes backend/.env, so without this the job
+  # reaches the provider unauthenticated. Forwarded rather than defaulted, so a
+  # stack without a key fails visibly instead of quietly analysing nothing.
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
   DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-  MISTAKE_ANALYSIS_PROVIDER: ${MISTAKE_ANALYSIS_PROVIDER:-deepseek}
-  MISTAKE_ANALYSIS_MODEL: ${MISTAKE_ANALYSIS_MODEL:-deepseek-chat}
-  ASSESSMENT_ANALYSIS_MODEL: ${ASSESSMENT_ANALYSIS_MODEL:-deepseek-chat}
+  ASSESSMENT_ANALYSIS_PROVIDER: ${ASSESSMENT_ANALYSIS_PROVIDER:-openrouter}
+  ASSESSMENT_ANALYSIS_MODEL: ${ASSESSMENT_ANALYSIS_MODEL:-deepseek/deepseek-chat}
+  MISTAKE_ANALYSIS_PROVIDER: ${MISTAKE_ANALYSIS_PROVIDER:-openrouter}
+  MISTAKE_ANALYSIS_MODEL: ${MISTAKE_ANALYSIS_MODEL:-deepseek/deepseek-chat}
+  GOAL_REVIEW_PROVIDER: ${GOAL_REVIEW_PROVIDER:-openrouter}
+  GOAL_REVIEW_MODEL: ${GOAL_REVIEW_MODEL:-deepseek/deepseek-chat}
+  SCENARIO_DRAFT_PROVIDER: ${SCENARIO_DRAFT_PROVIDER:-openrouter}
+  SCENARIO_DRAFT_MODEL: ${SCENARIO_DRAFT_MODEL:-deepseek/deepseek-chat}
 
   # Sanctum only hands out stateful (cookie) auth to the hosts listed here, and
   # backend/.env is excluded from the image, so the `full` profile has to name

@@ -72,7 +72,7 @@ Voice AI coach for learning **English** (CEFR A1–C1) for Japanese-speaking lea
 
 ```bash
 cp .env.example .env
-# Fill in DEEPGRAM_API_KEY, DEEPSEEK_API_KEY, and a fast dialogue LLM key (e.g. GROQ_API_KEY)
+# Fill in DEEPGRAM_API_KEY, OPENROUTER_API_KEY, and a fast dialogue LLM key (e.g. GROQ_API_KEY)
 docker compose --profile full up -d
 ```
 

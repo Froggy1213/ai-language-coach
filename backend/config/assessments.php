@@ -61,8 +61,8 @@ return [
     */
 
     'analysis' => [
-        'provider' => env('ASSESSMENT_ANALYSIS_PROVIDER', 'deepseek'),
-        'model' => env('ASSESSMENT_ANALYSIS_MODEL', 'deepseek-chat'),
+        'provider' => env('ASSESSMENT_ANALYSIS_PROVIDER', 'openrouter'),
+        'model' => env('ASSESSMENT_ANALYSIS_MODEL', 'deepseek/deepseek-chat'),
         'timeout_seconds' => (int) env('ASSESSMENT_ANALYSIS_TIMEOUT', 120),
     ],
 
@@ -78,8 +78,8 @@ return [
     */
 
     'mistake_analysis' => [
-        'provider' => env('MISTAKE_ANALYSIS_PROVIDER', 'deepseek'),
-        'model' => env('MISTAKE_ANALYSIS_MODEL', 'deepseek-chat'),
+        'provider' => env('MISTAKE_ANALYSIS_PROVIDER', 'openrouter'),
+        'model' => env('MISTAKE_ANALYSIS_MODEL', 'deepseek/deepseek-chat'),
         'timeout_seconds' => (int) env('MISTAKE_ANALYSIS_TIMEOUT', 120),
     ],
 
@@ -96,8 +96,8 @@ return [
     */
 
     'goal_review' => [
-        'provider' => env('GOAL_REVIEW_PROVIDER', 'deepseek'),
-        'model' => env('GOAL_REVIEW_MODEL', 'deepseek-chat'),
+        'provider' => env('GOAL_REVIEW_PROVIDER', 'openrouter'),
+        'model' => env('GOAL_REVIEW_MODEL', 'deepseek/deepseek-chat'),
         'timeout_seconds' => (int) env('GOAL_REVIEW_TIMEOUT', 120),
     ],
 
@@ -113,8 +113,8 @@ return [
     */
 
     'scenario_draft' => [
-        'provider' => env('SCENARIO_DRAFT_PROVIDER', 'deepseek'),
-        'model' => env('SCENARIO_DRAFT_MODEL', 'deepseek-chat'),
+        'provider' => env('SCENARIO_DRAFT_PROVIDER', 'openrouter'),
+        'model' => env('SCENARIO_DRAFT_MODEL', 'deepseek/deepseek-chat'),
         'timeout_seconds' => (int) env('SCENARIO_DRAFT_TIMEOUT', 60),
     ],
 
