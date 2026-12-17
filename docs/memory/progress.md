@@ -1,27 +1,33 @@
 # Progress
 
-Updated: 2026-12-17 · session: openrouter-async-default-and-predeploy-verify — асинхронный AI переведён на OpenRouter по умолчанию, исправлен проброс доменов прокси в `docker-compose.prod.yml`, обновлена документация и прогнаны все преддеплойные проверки
+Updated: 2026-12-17 · session: ec2-prod-deploy-kirieai-xyz — приложение развёрнуто в production на AWS EC2 (`ap-northeast-1`) по адресу `https://kirieai.xyz` с S3-бакетом и co-hosted LiveKit (`https://livekit.kirieai.xyz`)
 
 ## Сейчас
 
-На `main`:
+В production (`ap-northeast-1`, AWS Account `890942158228`, профиль `adilet.iusupov`):
 
-- **Асинхронный AI (OpenRouter по умолчанию):** все 4 асинхронные роли (`analysis`, `mistake_analysis`, `goal_review`, `scenario_draft`) переключены на `openrouter` с моделью `deepseek/deepseek-chat` по умолчанию в `backend/config/assessments.php`, `.env.example`, `.env.production.example`, `backend/.env.example`, `docker-compose.yml`, `docker-compose.prod.yml`, `docs/deployment.md` и `README.md` (прямой `deepseek` сохранён через `*_PROVIDER=deepseek` и `DEEPSEEK_API_KEY`). Terraform-конфиги (`infra/terraform/`) не менялись, так как prod запускается на одном EC2 без Terraform.
-- **Single-EC2 прокси и доки:** в `docker-compose.prod.yml` (`proxy.environment`) проброшены `LIVEKIT_DOMAIN` и `STORAGE_DOMAIN` для опциональных блоков `docker/Caddyfile`; в `docs/deployment.md` тег `livekit/livekit-server` выровнен на `v1.13.1`.
-- **Предыдущая база (`909fb0b` / `a5c35be`):** prod-оверлей, Caddy, `ProductionSanityCheck`, CSP, `AnalyzeVoiceSessionMistakes` timeout, `groq` в `agent/dialogue.py` и `assert_production_config()` в `agent/agent.py` остаются на месте.
+- **Хост и сеть:** EC2 `i-012504df015e69d4a` (`kirie-prod-ec2`, `t4g.large`, Ubuntu 24.04 ARM64, 30 GB encrypted `gp3`, IMDSv2 `HttpTokens=required` + `HttpPutResponseHopLimit=2`), Elastic IP `175.41.194.202` (`eipalloc-098c71f78251200af`), изолированная VPC `vpc-0a7523ef6aaa09982` (`10.120.0.0/16`), подсеть `subnet-061db1d1d17ea03dd`, SG `sg-0284176dc2d89313d` (`80/tcp`, `443/tcp+udp`, `7881/tcp`, `7882/udp`, без порта `22` — управление через SSM).
+- **Хранилище и IAM:** S3-бакет `kirieai-storage-890942158228` (Public Access Block, AES256, `EnforceTLSRequestsOnly`, CORS для `https://kirieai.xyz`, lifecycle 7 дней для `assessments/`), IAM-роль `kirie-prod-ec2-role` + `kirie-prod-ec2-profile` (`AmazonSSMManagedInstanceCore` + доступ только к бакету, без статических AWS access keys).
+- **Коммиты в `main`:** `db12b57` (перевод асинхронного AI на OpenRouter по умолчанию, проброс `LIVEKIT_DOMAIN`/`STORAGE_DOMAIN` в `proxy`, выравнивание доков) и `22cfdda` (разрешение пустых `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` в `docker-compose.prod.yml` для работы через EC2 Instance Profile).
+- **Стек в `/opt/kirie`:** все 10 сервисов (`api`, `horizon`, `reverb`, `scheduler`, `web`, `proxy`, `mysql`, `redis`, `livekit`, `voice-agent`) подняты и `healthy`, миграции и `GrammarPointSeeder --force` выполнены, TLS-сертификаты Let's Encrypt получены для `kirieai.xyz` и `livekit.kirieai.xyz`.
 
 ## Проверено
 
-- **Backend:** `./vendor/bin/pint --test` — PASS; `php artisan lighthouse:validate-schema` — PASS; полный сьют `php artisan test --compact` в контейнере `ai-language-coach-api:verify` против `coach_mysql` / `coach_redis` — **617 passed (3199 assertions)**.
-- **Frontend:** `npm run codegen && git diff --exit-code -- app/types/graphql.ts` — PASS (без diff); `npm run typecheck` — PASS (`1974ms`); `npm run build` — PASS (`1.87 MB`, `457 kB gzip`).
-- **Containers:** `./scripts/verify-images.sh` — PASS (`api`, `web`, `agent` собраны; `/up -> 200`, `POST /graphql -> 200`, `web / -> 200`, `agent imports ok: livekit-agents 1.8.13`).
-- **Voice Agent:** `python -m unittest discover -s . -p "test_*.py"` внутри `ai-language-coach-agent:verify` — **143 passed, 0 skipped**.
-- **Compose overlay и скрипты:** `docker compose --env-file ... -f docker-compose.yml -f docker-compose.prod.yml --profile full config` — PASS; `bash -n scripts/{migrate-ecs,deploy-livekit,smoke-test,verify-images}.sh` — PASS.
+- **Локальные гейты (до деплоя):** Backend `617 passed (3199 assertions)`, Pint PASS, GraphQL schema PASS; Frontend codegen/typecheck/build PASS; Agent `143 passed, 0 skipped` внутри `ai-language-coach-agent:verify`; `./scripts/verify-images.sh` PASS.
+- **Живой production (`https://kirieai.xyz`):**
+  - `GET https://kirieai.xyz/up` — OK
+  - `GET https://kirieai.xyz/` — OK
+  - `POST https://kirieai.xyz/graphql` (`{ __typename }`) — `{"data":{"__typename":"Query"}}`
+  - `GET https://livekit.kirieai.xyz/` — OK (TLS + signaling)
+  - S3 `headBucket(kirieai-storage-890942158228)` из `coach_api` через EC2 Instance Profile (IMDSv2) — `S3_IMDS_OK`
+  - Все 10 контейнеров (`coach_api`, `coach_horizon`, `coach_livekit`, `coach_mysql`, `coach_proxy`, `coach_redis`, `coach_reverb`, `coach_scheduler`, `coach_voice_agent`, `coach_web`) — `healthy`.
 
 ## Дальше
 
-1. На EC2-сервере (по `docs/deployment.md`): заполнить `.env.production` (включая `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPGRAM_API_KEY`, `RESEND_API_KEY`, свежие `APP_KEY`, `LIVEKIT_API_SECRET`, `VOICE_INTERNAL_SECRET`, `REVERB_APP_KEY`/`REVERB_APP_SECRET`), запустить `docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml --profile full up -d`, прогнать `php artisan migrate --force`, `php artisan db:seed --class=GrammarPointSeeder --force` и `./scripts/smoke-test.sh`.
+1. Сделать ручную сквозную проверку в браузере на `https://kirieai.xyz`: регистрация → письмо подтверждения от `noreply@kirieai.xyz` (Resend) → голосовой ассессмент (проверка загрузки в S3 + Deepgram + OpenRouter) → голосовой урок/сценарий (LiveKit + Groq + Deepgram).
+2. Настроить регулярные бэкапы MySQL (`mysqldump` по `docs/deployment.md` §7) в S3/вне хоста.
+3. При необходимости поддержки клиентов за жёсткими корпоративными фаерволами (без UDP) — вынести LiveKit на отдельный узел с TURN/TLS `:5349` (`infra/livekit/`).
 
 ## Блокировано
 
-- Нет (развёртывание на EC2 выполняется на стороне сервера пользователя).
+- Нет.

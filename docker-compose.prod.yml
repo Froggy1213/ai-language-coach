@@ -262,19 +262,42 @@ services:
   # is what `!override` replaces (Compose >= 2.24):
   # ---------------------------------------------------------------------------
   livekit:
+    # Co-hosted LiveKit must run on the host network in production so WebRTC
+    # UDP/TCP media bypasses docker-proxy NAT (which breaks ICE) and so
+    # `use_external_ip: true` advertises both the public Elastic IP (for
+    # browsers) and host interface IPs (for the co-hosted voice-agent without
+    # AWS VPC Elastic IP hairpinning).
+    network_mode: host
+    ports: !override []
     environment:
       # Deliberately not the Laravel anchor: this is the media server, and it has
       # no business holding the application key or the database password. It needs
       # the same key pair the API signs tokens with, and a webhook target it can
-      # reach inside the network.
+      # reach on loopback (`api` publishes 127.0.0.1:8000).
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
-      LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:-}
-      VOICE_WEBHOOK_URL: http://api:8080/api/webhooks/livekit
-    ports: !override
-      - "127.0.0.1:${LIVEKIT_PORT:-7880}:7880"
-      - "7881:7881"
-      - "7882:7882/udp"
+      VOICE_WEBHOOK_URL: http://127.0.0.1:8000/api/webhooks/livekit
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat << EOF > /tmp/livekit.yaml
+        port: 7880
+        bind_addresses:
+          - 0.0.0.0
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+          enable_loopback_candidate: false
+        keys:
+          "$$LIVEKIT_API_KEY": "$$LIVEKIT_API_SECRET"
+        webhook:
+          api_key: "$$LIVEKIT_API_KEY"
+          urls:
+            - "$$VOICE_WEBHOOK_URL"
+        EOF
+        exec /livekit-server --config /tmp/livekit.yaml
 
   voice-agent:
     # Override the base file's `depends_on: livekit`: in production, LIVEKIT_URL
@@ -329,6 +352,8 @@ services:
       # fresh certificate and Let's Encrypt starts rate-limiting.
       - caddy_data:/data
       - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - api
       - reverb

@@ -88,5 +88,5 @@
 # Security Group, start the `livekit` service alongside `proxy`, and uncomment:
 # ------------------------------------------------------------------------------
 # {$LIVEKIT_DOMAIN} {
-# 	reverse_proxy livekit:7880
+# 	reverse_proxy host.docker.internal:7880
 # }
