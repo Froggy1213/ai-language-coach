@@ -123,14 +123,14 @@ git cat-file -e "\${TARGET_SHA}^{commit}"
 LIVEKIT_DOMAIN_VAL="\$(grep -E '^LIVEKIT_DOMAIN=' .env.production | tail -n1 | cut -d= -f2- | tr -d '\r[:space:]' || true)"
 if [[ -n "\$LIVEKIT_DOMAIN_VAL" ]]; then
     if ! git show "\${TARGET_SHA}:docker/Caddyfile" | grep -qE '^[[:space:]]*\{\$LIVEKIT_DOMAIN\}[[:space:]]*\{'; then
-        echo "ERROR: Target commit \$TARGET_SHA does not define an active {\$LIVEKIT_DOMAIN} block in docker/Caddyfile while LIVEKIT_DOMAIN is set." >&2
+        echo "ERROR: Target commit \$TARGET_SHA does not define an active LIVEKIT_DOMAIN block in docker/Caddyfile while LIVEKIT_DOMAIN is set." >&2
         exit 1
     fi
 fi
 
 # Clear legacy local Caddyfile edit only after verifying target commit keeps the block.
 if ! git diff --quiet -- docker/Caddyfile; then
-    echo "Clearing local docker/Caddyfile diff (verified target commit preserves {\$LIVEKIT_DOMAIN})..."
+    echo "Clearing local docker/Caddyfile diff (verified target commit preserves LIVEKIT_DOMAIN)..."
     git checkout -- docker/Caddyfile
 fi
 
