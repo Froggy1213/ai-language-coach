@@ -54,7 +54,7 @@ const dueCount = computed(() => reviewsData.value?.dueReviews?.length ?? 0)
 </script>
 
 <template>
-  <div class="grain relative flex min-h-dvh flex-col bg-[var(--canvas)] text-[var(--ink)]">
+  <div class="grain relative flex min-h-dvh flex-col overflow-x-clip bg-[var(--canvas)] text-[var(--ink)]">
     <!-- Desktop navigation. On phones the tab bar below does this job. -->
     <header v-if="user && !isLandingView" class="sticky top-0 z-40 hidden border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--canvas)_82%,transparent)] backdrop-blur-xl md:block">
       <div class="mx-auto flex h-16 max-w-5xl items-center gap-8 px-6">
@@ -94,12 +94,12 @@ const dueCount = computed(() => reviewsData.value?.dueReviews?.length ?? 0)
     </header>
 
     <main
-      class="w-full flex-1"
+      class="w-full min-w-0 flex-1"
       :class="isLandingView
         ? ''
         : [
-            'mx-auto max-w-5xl px-5 pt-8 sm:px-6 md:pt-12',
-            user ? 'pb-40 md:pb-24' : 'pb-20',
+            'mx-auto max-w-5xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:pt-8 md:pt-12',
+            user ? 'pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-24' : 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-20',
           ]"
     >
       <EmailVerificationBanner

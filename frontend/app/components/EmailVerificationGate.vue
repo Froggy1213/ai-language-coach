@@ -114,10 +114,10 @@ async function handleRecheck(): Promise<void> {
     :aria-label="contextCopy.title"
     data-testid="email-verification-gate"
     class="rounded-3xl border border-[color-mix(in_oklab,var(--color-amber-bright)_32%,var(--line))] bg-[var(--surface)]"
-    :class="compact ? 'space-y-4 p-4 sm:p-5' : 'space-y-5 p-6'"
+    :class="compact ? 'space-y-4 p-4 sm:p-5' : 'space-y-5 p-5 sm:p-6'"
   >
     <div class="space-y-2.5">
-      <span class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)]">
+      <span class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)] [.theme-light_&]:text-[oklch(0.52_0.14_70)]">
         <span aria-hidden="true" class="size-1.5 rounded-full bg-[var(--color-amber-bright)]" />
         {{ copy.badge }}
       </span>
@@ -179,7 +179,7 @@ async function handleRecheck(): Promise<void> {
 
       <NuxtLink
         to="/settings/account"
-        class="text-[0.875rem] text-[var(--accent)] underline-offset-4 hover:underline"
+        class="inline-flex min-h-11 items-center text-[0.875rem] text-[var(--accent)] underline-offset-4 hover:underline"
         data-testid="email-verification-gate-account-link"
       >
         {{ copy.toAccountSettings }}

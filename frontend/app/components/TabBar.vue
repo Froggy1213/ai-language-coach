@@ -66,22 +66,22 @@ const talkTarget = '/talk'
     class="fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-[color-mix(in_oklab,var(--canvas)_93%,transparent)] backdrop-blur-xl md:hidden"
     :aria-label="nav.mainLabel"
   >
-    <div class="mx-auto grid max-w-md grid-cols-5 items-end px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div class="mx-auto grid max-w-md grid-cols-5 items-end pr-[max(0.25rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.25rem,env(safe-area-inset-left))] sm:px-2">
       <NuxtLink
         v-for="tab in leftTabs"
         :key="tab.to"
         :to="tab.to"
-        class="flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 pt-2.5 transition-colors"
+        class="flex min-h-[52px] min-w-0 flex-col items-center justify-end gap-1.5 rounded-2xl px-0.5 pt-2 pb-1 transition-colors"
         :class="isActive(tab.to, tab.exact, tab.also) ? 'text-[var(--ink)]' : 'text-[var(--ink-faint)]'"
         :aria-current="isActive(tab.to, tab.exact, tab.also) ? 'page' : undefined"
       >
         <TabIcon :name="tab.icon" />
-        <span class="w-full truncate text-center text-[0.625rem] leading-none font-medium">{{ tab.label }}</span>
+        <span class="w-full truncate text-center text-[clamp(0.5625rem,2.75vw,0.6875rem)] leading-[1.2] font-medium tracking-normal">{{ tab.label }}</span>
       </NuxtLink>
 
       <NuxtLink
         :to="talkTarget"
-        class="group flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl pt-2.5"
+        class="group flex min-h-[52px] min-w-0 flex-col items-center justify-end gap-1 rounded-2xl px-0.5 pt-1.5 pb-1"
         :aria-current="talkActive ? 'page' : undefined"
       >
         <span
@@ -89,14 +89,14 @@ const talkTarget = '/talk'
         >
           <TabIcon name="talk" :filled="true" />
         </span>
-        <span class="w-full truncate text-center text-[0.625rem] leading-none font-medium text-[var(--ink)]">{{ nav.talk }}</span>
+        <span class="w-full truncate text-center text-[clamp(0.5625rem,2.75vw,0.6875rem)] leading-[1.2] font-medium tracking-normal text-[var(--ink)]">{{ nav.talk }}</span>
       </NuxtLink>
 
       <NuxtLink
         v-for="tab in rightTabs"
         :key="tab.to"
         :to="tab.to"
-        class="relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 pt-2.5 transition-colors"
+        class="relative flex min-h-[52px] min-w-0 flex-col items-center justify-end gap-1.5 rounded-2xl px-0.5 pt-2 pb-1 transition-colors"
         :class="isActive(tab.to, tab.exact, tab.also) ? 'text-[var(--ink)]' : 'text-[var(--ink-faint)]'"
         :aria-current="isActive(tab.to, tab.exact, tab.also) ? 'page' : undefined"
       >
@@ -109,7 +109,7 @@ const talkTarget = '/talk'
             {{ dueCount > 99 ? '99+' : dueCount }}
           </span>
         </span>
-        <span class="text-[0.6875rem] leading-none font-medium">{{ tab.label }}</span>
+        <span class="w-full truncate text-center text-[clamp(0.5625rem,2.75vw,0.6875rem)] leading-[1.2] font-medium tracking-normal">{{ tab.label }}</span>
       </NuxtLink>
     </div>
   </nav>

@@ -70,6 +70,7 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'ja' },
       title: 'Kirie — 英語を話す練習',
       meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         {
           name: 'description',
           content: 'AI講師と英語で話して、間違いをその場で振り返る。日本語話者のための英会話練習アプリ。',

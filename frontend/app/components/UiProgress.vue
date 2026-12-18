@@ -25,9 +25,9 @@ const percent = computed(() => {
 
 <template>
   <div class="space-y-2">
-    <div v-if="label" class="flex items-baseline justify-between text-[0.8125rem]">
-      <span class="text-[var(--ink-muted)]">{{ label }}</span>
-      <span class="tnum text-[var(--ink)]">{{ value }}<span class="text-[var(--ink-faint)]"> / {{ total }}</span></span>
+    <div v-if="label" class="flex items-baseline justify-between gap-2 text-[0.8125rem]">
+      <span class="min-w-0 text-[var(--ink-muted)]">{{ label }}</span>
+      <span class="tnum shrink-0 text-[var(--ink)]">{{ value }}<span class="text-[var(--ink-faint)]"> / {{ total }}</span></span>
     </div>
     <div class="h-px w-full overflow-hidden rounded-full bg-[var(--line)]">
       <div

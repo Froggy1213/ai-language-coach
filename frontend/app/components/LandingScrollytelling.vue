@@ -50,10 +50,10 @@ const playgroundEnergy = ref(0.72)
 
     <!-- Floating Cinema Navigation -->
     <header class="sticky top-0 z-40 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--canvas)_78%,transparent)] backdrop-blur-xl">
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-6">
-        <a href="#top" class="group flex items-center gap-2.5">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 pr-[max(0.875rem,env(safe-area-inset-right))] pl-[max(0.875rem,env(safe-area-inset-left))] sm:gap-4 sm:px-6">
+        <a href="#top" class="group inline-flex min-h-11 shrink-0 items-center gap-2 sm:gap-2.5">
           <span class="size-2 rounded-full bg-[var(--accent)] shadow-[0_0_12px_var(--accent)] transition group-hover:scale-125" />
-          <span class="display text-[1.125rem] tracking-tight">{{ app.name }}</span>
+          <span class="display text-[1.125rem] tracking-normal">{{ app.name }}</span>
           <span class="hidden rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[0.625rem] tracking-[0.14em] text-[var(--ink-faint)] sm:inline-block">
             VOICE AI
           </span>
@@ -66,21 +66,21 @@ const playgroundEnergy = ref(0.72)
           <a href="#privacy" class="transition-colors hover:text-[var(--ink)]">{{ landing.nav.privacy }}</a>
         </nav>
 
-        <div class="flex items-center gap-2.5 sm:gap-3">
+        <div class="flex shrink-0 items-center gap-1 sm:gap-2.5">
           <button
             type="button"
-            class="grid size-9 place-items-center rounded-full text-[var(--ink-faint)] transition hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+            class="grid size-11 shrink-0 place-items-center rounded-full text-[var(--ink-faint)] transition hover:bg-[var(--surface)] hover:text-[var(--ink)]"
             :aria-label="theme === 'dark' ? common.switchToLightTheme : common.switchToDarkTheme"
             @click="toggleTheme"
           >
             <ThemeIcon :theme="theme" />
           </button>
 
-          <UiButtonLink to="/login" variant="ghost" size="sm">
+          <UiButtonLink to="/login" variant="ghost" size="sm" class="shrink-0 max-[359px]:px-2.5">
             {{ landing.nav.login }}
           </UiButtonLink>
 
-          <UiButtonLink to="/register" variant="primary" size="sm">
+          <UiButtonLink to="/register" variant="primary" size="sm" class="shrink-0 max-[359px]:px-3">
             {{ landing.nav.register }}
           </UiButtonLink>
         </div>
@@ -91,7 +91,7 @@ const playgroundEnergy = ref(0.72)
     <section
       id="top"
       ref="heroWrapper"
-      class="parallax-wrapper relative flex min-h-[92dvh] flex-col justify-between overflow-clip px-5 pt-12 pb-14 sm:px-6 md:pt-20"
+      class="parallax-wrapper relative flex min-h-[calc(100dvh-4rem)] flex-col justify-between overflow-clip px-4 pt-8 pb-12 sm:px-6 sm:pt-12 sm:pb-14 md:pt-20"
     >
       <!-- Ambient background depth rings (Parallax Layer 1) -->
       <div
@@ -107,41 +107,41 @@ const playgroundEnergy = ref(0.72)
       </div>
 
       <!-- Hero Centerpiece (Parallax Layer 2) -->
-      <div class="parallax-layer layer-2 relative z-10 mx-auto grid w-full max-w-6xl items-center gap-10 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12">
-        <div class="space-y-7">
-          <div class="inline-flex items-center gap-2.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 backdrop-blur-md">
-            <span class="size-1.5 animate-pulse rounded-full bg-[var(--accent)]" />
-            <span class="font-mono text-[0.6875rem] tracking-[0.16em] text-[var(--accent)]">
+      <div class="parallax-layer layer-2 relative z-10 mx-auto grid w-full max-w-6xl items-center gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-12">
+        <div class="min-w-0 space-y-6 sm:space-y-7">
+          <div class="inline-flex max-w-full items-center gap-2.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 backdrop-blur-md">
+            <span class="size-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]" />
+            <span class="font-mono text-[0.625rem] tracking-[0.14em] text-[var(--accent)] sm:text-[0.6875rem] sm:tracking-[0.16em]">
               {{ landing.hero.eyebrow }}
             </span>
           </div>
 
-          <h1 class="display text-[clamp(2.5rem,6vw,4.75rem)] leading-[1.08] tracking-[-0.02em]">
+          <h1 class="display text-[clamp(2rem,1.25rem+3.8vw,4.75rem)] leading-[1.2] tracking-normal">
             <span class="block">{{ landing.hero.titleLine1 }}</span>
             <span class="block bg-gradient-to-r from-[var(--ink)] via-[var(--accent-strong)] to-[var(--accent)] bg-clip-text text-transparent">
               {{ landing.hero.titleLine2 }}
             </span>
           </h1>
 
-          <p class="max-w-[46ch] text-[1.0625rem] leading-[1.85] text-[var(--ink-muted)] sm:text-[1.125rem]">
+          <p class="max-w-[46ch] text-[1rem] leading-[1.85] text-[var(--ink-muted)] sm:text-[1.125rem]">
             {{ landing.hero.lead }}
           </p>
 
-          <div class="flex flex-wrap items-center gap-3.5 pt-2">
+          <div class="flex flex-col items-stretch gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
             <UiButtonLink to="/register" variant="primary" size="lg">
               {{ landing.hero.primaryCta }}
             </UiButtonLink>
 
             <button
               type="button"
-              class="inline-flex min-h-12 items-center gap-2.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-5 text-[0.9375rem] font-medium text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              class="inline-flex min-h-12 max-w-full items-center justify-center gap-2.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-5 py-2 text-center text-[0.9375rem] font-medium text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
               @click="toggleAutoplay"
             >
-              <span class="grid size-5 place-items-center rounded-full bg-[var(--accent-dim)] text-[var(--accent)]">
-                <svg v-if="!autoplaying" viewBox="0 0 24 24" fill="currentColor" class="size-3">
+              <span class="grid size-5 shrink-0 place-items-center rounded-full bg-[var(--accent-dim)] text-[var(--accent)]">
+                <svg v-if="!autoplaying" viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">
                   <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />
                 </svg>
-                <svg v-else viewBox="0 0 24 24" fill="currentColor" class="size-3">
+                <svg v-else viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">
                   <path d="M7 6h3.5v12H7V6Zm6.5 0H17v12h-3.5V6Z" />
                 </svg>
               </span>
@@ -156,7 +156,7 @@ const playgroundEnergy = ref(0.72)
 
         <!-- Floating Live Preview Portal (Parallax Layer 3) -->
         <div class="parallax-layer layer-3 relative mx-auto flex w-full max-w-lg flex-col items-center py-4">
-          <div class="relative aspect-square w-[min(82vw,24rem)]">
+          <div class="relative aspect-square w-[min(78vw,24rem)]">
             <!-- Subtle circular halo frame set well inside the canvas so the orb's light radiates freely -->
             <div
               class="pointer-events-none absolute inset-[10%] rounded-full border border-[var(--line)] bg-[color-mix(in_oklab,var(--surface-sunken)_68%,transparent)] shadow-2xl backdrop-blur-xl"
@@ -169,29 +169,29 @@ const playgroundEnergy = ref(0.72)
             </div>
 
             <!-- Floating telemetry pill top-left -->
-            <div class="absolute top-6 left-0 z-20 flex items-center gap-2 rounded-2xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_88%,transparent)] px-3.5 py-2 shadow-lg backdrop-blur-md sm:-left-4">
-              <span class="size-2 rounded-full bg-[var(--color-sage-400)]" />
-              <div class="text-left">
+            <div class="absolute top-3 left-0 z-20 flex max-w-[calc(100%-0.5rem)] items-center gap-2 rounded-2xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_88%,transparent)] px-3 py-1.5 shadow-lg backdrop-blur-md sm:top-6 sm:-left-4 sm:px-3.5 sm:py-2">
+              <span class="size-2 shrink-0 rounded-full bg-[var(--color-sage-400)]" />
+              <div class="min-w-0 text-left">
                 <p class="font-mono text-[0.625rem] tracking-[0.12em] text-[var(--ink-faint)]">CEFR DIAGNOSTIC</p>
                 <p class="tnum text-[0.8125rem] font-medium">{{ landing.hero.telemetryValue }}</p>
               </div>
             </div>
 
             <!-- Floating grammar correction pill bottom-right -->
-            <div class="absolute right-0 bottom-6 z-20 max-w-[14.5rem] rounded-2xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_90%,transparent)] px-3.5 py-2.5 shadow-lg backdrop-blur-md sm:-right-4">
+            <div class="absolute right-0 bottom-3 z-20 max-w-[calc(100%-0.5rem)] rounded-2xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_90%,transparent)] px-3 py-2 shadow-lg backdrop-blur-md sm:-right-4 sm:bottom-6 sm:max-w-[14.5rem] sm:px-3.5 sm:py-2.5">
               <p class="font-mono text-[0.625rem] tracking-[0.12em] text-[var(--accent)]">INSTANT REFLECTION</p>
               <p class="mt-0.5 text-[0.75rem] text-[var(--ink-faint)] line-through">If I have time, I will go.</p>
-              <p class="text-[0.8125rem] font-medium text-[var(--color-sage-400)]">If I had time, I would go.</p>
+              <p class="text-[0.8125rem] font-medium text-[var(--color-sage-400)] [.theme-light_&]:text-[oklch(0.45_0.12_157)]">If I had time, I would go.</p>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Scroll cue at bottom of Hero -->
-      <div class="relative z-10 mx-auto mt-10 flex flex-col items-center gap-2 text-center">
+      <div class="relative z-10 mx-auto mt-8 flex flex-col items-center gap-2 text-center sm:mt-10">
         <a
           href="#story"
-          class="group inline-flex flex-col items-center gap-2 text-[0.75rem] tracking-[0.14em] text-[var(--ink-faint)] uppercase transition hover:text-[var(--accent)]"
+          class="group inline-flex min-h-11 flex-col items-center justify-center gap-2 py-1 text-[0.75rem] tracking-[0.14em] text-[var(--ink-faint)] uppercase transition hover:text-[var(--accent)]"
         >
           <span>{{ landing.hero.scrollHint }}</span>
           <span class="flex h-8 w-5 items-start justify-center rounded-full border border-[var(--line-strong)] p-1">
@@ -208,7 +208,7 @@ const playgroundEnergy = ref(0.72)
          ======================================================================= -->
     <section id="story" class="relative border-t border-[var(--line)]">
       <!-- Sticky Cinema Viewport -->
-      <div class="sticky top-16 z-20 flex h-[calc(100dvh-4rem)] w-full flex-col justify-between overflow-hidden">
+      <div class="sticky top-16 z-20 flex min-h-[calc(100dvh-4rem)] w-full flex-col justify-between overflow-x-clip lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
         <!-- Subtle ambient radial light that shifts with active chapter -->
         <div
           class="pointer-events-none absolute inset-0 transition-opacity duration-700"
@@ -219,16 +219,16 @@ const playgroundEnergy = ref(0.72)
         />
 
         <!-- Top Stage HUD Bar -->
-        <div class="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-4 sm:px-6 sm:pt-6">
-          <div class="flex items-center gap-2.5">
-            <span class="size-2 animate-pulse rounded-full bg-[var(--accent)]" />
-            <span class="font-mono text-[0.6875rem] tracking-[0.16em] text-[var(--ink-faint)]">
+        <div class="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 pt-2.5 sm:px-6 sm:pt-6">
+          <div class="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <span class="size-2 shrink-0 animate-pulse rounded-full bg-[var(--accent)]" />
+            <span class="truncate font-mono text-[0.625rem] tracking-[0.12em] text-[var(--ink-faint)] sm:text-[0.6875rem] sm:tracking-[0.16em]">
               {{ landing.stage.liveIndicator }}
             </span>
           </div>
 
-          <div class="flex items-center gap-3 font-mono text-[0.75rem] text-[var(--ink-muted)]">
-            <span class="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[var(--accent)]">
+          <div class="flex shrink-0 items-center gap-3 font-mono text-[0.6875rem] text-[var(--ink-muted)] sm:text-[0.75rem]">
+            <span class="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 whitespace-nowrap text-[var(--accent)]">
               SCENE {{ currentChapter.index }} / 05
             </span>
             <span class="tnum hidden sm:inline">{{ cinemaTimecode }} / 01:00</span>
@@ -236,23 +236,23 @@ const playgroundEnergy = ref(0.72)
         </div>
 
         <!-- Main Split Cinema Frame: Left Narrative + Right Interactive Stage -->
-        <div class="relative z-20 mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 px-5 py-2 sm:px-6 lg:grid-cols-[0.92fr_1.08fr] lg:gap-12">
+        <div class="relative z-20 mx-auto grid w-full max-w-6xl flex-1 items-center gap-3 px-4 py-1.5 sm:gap-5 sm:px-6 sm:py-2 lg:grid-cols-[0.92fr_1.08fr] lg:gap-12">
           <!-- Left column: Synchronized Chapter Narrative -->
           <Transition name="cinema-copy" mode="out-in">
-            <div :key="currentChapter.id" class="space-y-4 sm:space-y-5">
-              <div class="inline-flex items-center gap-2 rounded-full bg-[var(--accent-dim)] px-3 py-1 font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-[var(--accent)]">
+            <div :key="currentChapter.id" class="min-w-0 space-y-2 sm:space-y-4 lg:space-y-5">
+              <div class="inline-flex items-center gap-2 rounded-full bg-[var(--accent-dim)] px-2.5 py-0.5 font-mono text-[0.625rem] font-semibold tracking-[0.14em] text-[var(--accent)] sm:px-3 sm:py-1 sm:text-[0.6875rem]">
                 <span>{{ currentChapter.tag }}</span>
               </div>
 
-              <h2 class="display text-[clamp(1.625rem,3.4vw,2.65rem)] leading-[1.18] tracking-[-0.01em]">
+              <h2 class="display text-[clamp(1.1875rem,3.6vw,2.65rem)] leading-[1.28] tracking-normal lg:leading-[1.18]">
                 {{ currentChapter.title }}
               </h2>
 
-              <p class="max-w-[44ch] text-[0.9375rem] leading-[1.85] text-[var(--ink-muted)] sm:text-[1rem]">
+              <p class="max-w-[44ch] text-[0.8125rem] leading-[1.7] text-[var(--ink-muted)] sm:text-[0.9375rem] sm:leading-[1.85] lg:text-[1rem]">
                 {{ currentChapter.body }}
               </p>
 
-              <p class="hidden border-l-2 border-[var(--accent)] pl-3.5 text-[0.8125rem] leading-relaxed text-[var(--ink-faint)] sm:block">
+              <p class="hidden border-l-2 border-[var(--accent)] pl-3.5 text-[0.8125rem] leading-[1.75] text-[var(--ink-faint)] lg:block">
                 {{ currentChapter.caption }}
               </p>
             </div>
@@ -261,11 +261,11 @@ const playgroundEnergy = ref(0.72)
           <!-- Right column: The Animated Scrollytelling Stage (#animated) -->
           <div
             id="animated"
-            class="relative flex min-h-[22rem] w-full items-center justify-center sm:min-h-[27rem]"
+            class="relative grid min-h-[16.5rem] w-full min-w-0 items-center justify-items-center sm:min-h-[21rem] lg:min-h-[27rem]"
           >
             <!-- Persistent Live Orb Backplane: anchored at center and choreographed purely via transform + opacity so it never snaps or clips -->
             <div
-              class="pointer-events-none absolute top-1/2 left-1/2 z-0 size-52 transition-[transform,opacity] duration-700 ease-out sm:size-60"
+              class="pointer-events-none absolute top-1/2 left-1/2 z-0 size-36 transition-[transform,opacity] duration-700 ease-out sm:size-52 lg:size-60"
               :class="[
                 activeChapterIndex === 0 ? '-translate-x-1/2 -translate-y-[66%] scale-100 opacity-100' : '',
                 activeChapterIndex === 1 ? '-translate-x-[6%] -translate-y-[64%] scale-75 opacity-55' : '',
@@ -279,22 +279,22 @@ const playgroundEnergy = ref(0.72)
 
             <!-- SCENE 1 CARD: Prologue — Acoustic Awakening -->
             <section
-              class="cinema-card absolute inset-x-0 mx-auto mb-1 max-w-lg self-end rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_92%,transparent)] p-5 shadow-2xl backdrop-blur-xl sm:mb-3 sm:p-6"
+              class="cinema-card col-start-1 row-start-1 mx-auto mb-1 w-full max-w-lg self-end rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_92%,transparent)] p-3.5 shadow-2xl backdrop-blur-xl sm:mb-3 sm:p-6"
               :class="{ 'is-active': activeChapterIndex === 0 }"
               :inert="activeChapterIndex !== 0"
             >
-              <div class="flex items-center justify-between gap-4">
-                <div>
+              <div class="flex items-center justify-between gap-3 sm:gap-4">
+                <div class="min-w-0">
                   <p class="label text-[var(--accent)]">VOICE-FIRST ARCHITECTURE</p>
-                  <p class="mt-1 text-[1rem] font-medium">{{ landing.stage.prologueHeading }}</p>
+                  <p class="mt-1 text-[0.9375rem] font-medium sm:text-[1rem]">{{ landing.stage.prologueHeading }}</p>
                 </div>
-                <span class="tnum rounded-full bg-[var(--accent-dim)] px-3 py-1 font-mono text-[0.75rem] text-[var(--accent)]">
+                <span class="tnum shrink-0 rounded-full bg-[var(--accent-dim)] px-2.5 py-1 font-mono text-[0.6875rem] text-[var(--accent)] sm:px-3 sm:text-[0.75rem]">
                   60 FPS · LIVE
                 </span>
               </div>
 
               <!-- Animated acoustic spectrum bars synced to scroll -->
-              <div class="mt-4 flex h-12 items-end justify-between gap-1.5 rounded-2xl bg-[var(--surface-sunken)] px-4 py-2.5" aria-hidden="true">
+              <div class="mt-3 flex h-10 items-end justify-between gap-1 rounded-2xl bg-[var(--surface-sunken)] px-3 py-2 sm:mt-4 sm:h-12 sm:gap-1.5 sm:px-4 sm:py-2.5" aria-hidden="true">
                 <span
                   v-for="bar in 24"
                   :key="bar"
@@ -309,11 +309,11 @@ const playgroundEnergy = ref(0.72)
 
             <!-- SCENE 2 CARD: 1-Minute Voice Diagnostic & CEFR Level -->
             <section
-              class="cinema-card absolute inset-x-0 mx-auto max-w-lg space-y-4 rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+              class="cinema-card col-start-1 row-start-1 mx-auto w-full max-w-lg space-y-2.5 self-center rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-3.5 shadow-2xl backdrop-blur-xl sm:space-y-4 sm:p-6"
               :class="{ 'is-active': activeChapterIndex === 1 }"
               :inert="activeChapterIndex !== 1"
             >
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="label">LIVE TRANSCRIPTION · 00:58</span>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-dim)] px-2.5 py-0.5 text-[0.75rem] font-semibold text-[var(--accent)]">
                   <span class="size-1.5 animate-ping rounded-full bg-[var(--accent)]" />
@@ -322,32 +322,32 @@ const playgroundEnergy = ref(0.72)
               </div>
 
               <!-- Scroll-synced typewriter transcript -->
-              <p class="min-h-[4.25rem] rounded-2xl bg-[var(--surface-sunken)] px-4 py-3 text-[0.9375rem] leading-relaxed text-[var(--ink)]">
+              <p class="min-h-[3.25rem] rounded-2xl bg-[var(--surface-sunken)] px-3 py-2 text-[0.8125rem] leading-relaxed text-[var(--ink)] sm:min-h-[4.25rem] sm:px-4 sm:py-3 sm:text-[0.9375rem]">
                 <span
                   v-for="(word, idx) in transcriptWords"
                   :key="idx"
-                  class="inline-block mr-1 transition-opacity duration-200"
+                  class="mr-1 inline-block transition-opacity duration-200"
                   :class="idx < visibleWordCount ? 'opacity-100' : 'opacity-20'"
                 >
                   {{ word }}
                 </span>
               </p>
 
-              <div class="grid grid-cols-2 gap-3 pt-1">
-                <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
+              <div class="grid grid-cols-2 gap-2 pt-0.5 sm:gap-3 sm:pt-1">
+                <div class="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2.5 sm:p-3">
                   <p class="label">{{ landing.stage.pronunciationTitle }}</p>
-                  <p class="tnum mt-1 text-[1rem] font-medium text-[var(--color-sage-400)]">
+                  <p class="tnum mt-1 text-[0.8125rem] font-medium text-[var(--color-sage-400)] [.theme-light_&]:text-[oklch(0.45_0.12_157)] sm:text-[1rem]">
                     {{ landing.stage.clarityLabel }}
                   </p>
                 </div>
 
-                <div class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div class="min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2.5 sm:p-3">
                   <p class="label">{{ landing.stage.uncertainWordsTitle }}</p>
-                  <div class="mt-1.5 flex flex-wrap gap-1.5">
+                  <div class="mt-1.5 flex flex-wrap gap-1">
                     <span
                       v-for="item in landing.stage.uncertainWords"
                       :key="item.word"
-                      class="rounded-full border border-[var(--line-strong)] px-2 py-0.5 text-[0.75rem]"
+                      class="rounded-full border border-[var(--line-strong)] px-2 py-0.5 text-[0.6875rem] sm:text-[0.75rem]"
                     >
                       {{ item.word }} <span class="tnum text-[var(--ink-faint)]">{{ item.confidence }}%</span>
                     </span>
@@ -358,26 +358,26 @@ const playgroundEnergy = ref(0.72)
 
             <!-- SCENE 3 CARD: Personalized CEFR Roadmap Rail -->
             <section
-              class="cinema-card absolute inset-x-0 mx-auto max-w-lg rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+              class="cinema-card col-start-1 row-start-1 mx-auto w-full max-w-lg self-center rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-3.5 shadow-2xl backdrop-blur-xl sm:p-6"
               :class="{ 'is-active': activeChapterIndex === 2 }"
               :inert="activeChapterIndex !== 2"
             >
-              <div class="mb-4 flex items-center justify-between">
+              <div class="mb-2.5 flex items-center justify-between gap-2 sm:mb-4">
                 <span class="label">PERSONALIZED GRAMMAR RAIL</span>
-                <span class="tnum text-[0.75rem] text-[var(--ink-faint)]">English · A2–B2</span>
+                <span class="tnum shrink-0 text-[0.75rem] text-[var(--ink-faint)]">English · A2–B2</span>
               </div>
 
-              <ol class="space-y-3">
+              <ol class="space-y-1.5 sm:space-y-3">
                 <li
                   v-for="item in landing.stage.roadmapItems"
                   :key="item.index"
-                  class="flex items-start gap-3 rounded-2xl border p-3 transition-all"
+                  class="flex items-start gap-2.5 rounded-2xl border p-2 transition-all sm:gap-3 sm:p-3"
                   :class="item.status === 'ready'
                     ? 'border-[var(--accent)] bg-[var(--accent-dim)]'
                     : 'border-[var(--line)] bg-[var(--surface)]'"
                 >
                   <span
-                    class="tnum mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-[0.75rem] font-semibold"
+                    class="tnum mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[0.6875rem] font-semibold sm:size-7 sm:text-[0.75rem]"
                     :class="{
                       'bg-[var(--accent)] text-[var(--accent-ink)]': item.status === 'ready',
                       'bg-[color-mix(in_oklab,var(--accent)_20%,transparent)] text-[var(--accent)]': item.status === 'completed',
@@ -388,17 +388,17 @@ const playgroundEnergy = ref(0.72)
                   </span>
 
                   <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span class="label">{{ item.category }}</span>
                       <span
                         v-if="item.status === 'ready'"
-                        class="rounded-full bg-[var(--accent)] px-2 py-0.2 text-[0.625rem] font-semibold text-[var(--accent-ink)]"
+                        class="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[0.625rem] leading-none font-semibold text-[var(--accent-ink)]"
                       >
                         {{ landing.stage.currentBadge }}
                       </span>
                     </div>
-                    <p class="truncate text-[0.9375rem] font-medium">{{ item.title }}</p>
-                    <p v-if="item.prompt" class="mt-1 text-[0.8125rem] leading-relaxed text-[var(--ink-muted)]">
+                    <p class="truncate text-[0.8125rem] font-medium sm:text-[0.9375rem]">{{ item.title }}</p>
+                    <p v-if="item.prompt" class="mt-0.5 text-[0.75rem] leading-snug text-[var(--ink-muted)] sm:mt-1 sm:text-[0.8125rem] sm:leading-relaxed">
                       {{ item.prompt }}
                     </p>
                   </div>
@@ -408,30 +408,30 @@ const playgroundEnergy = ref(0.72)
 
             <!-- SCENE 4 CARD: Live AI Voice Conversation -->
             <section
-              class="cinema-card absolute inset-x-0 mx-auto max-w-lg space-y-3.5 rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+              class="cinema-card col-start-1 row-start-1 mx-auto w-full max-w-lg space-y-2.5 self-center rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_94%,transparent)] p-3.5 shadow-2xl backdrop-blur-xl sm:space-y-3.5 sm:p-6"
               :class="{ 'is-active': activeChapterIndex === 3 }"
               :inert="activeChapterIndex !== 3"
             >
-              <div class="flex items-center justify-between border-b border-[var(--line)] pb-3">
-                <div class="flex items-center gap-2">
-                  <span class="size-2 rounded-full bg-[var(--color-sage-400)]" />
-                  <span class="text-[0.8125rem] font-medium">{{ landing.stage.dialogue.status }}</span>
+              <div class="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2 sm:pb-3">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="size-2 shrink-0 rounded-full bg-[var(--color-sage-400)]" />
+                  <span class="truncate text-[0.75rem] font-medium sm:text-[0.8125rem]">{{ landing.stage.dialogue.status }}</span>
                 </div>
-                <span class="tnum font-mono text-[0.8125rem] text-[var(--accent)]">{{ simulatedSessionClock }}</span>
+                <span class="tnum shrink-0 font-mono text-[0.75rem] text-[var(--accent)] sm:text-[0.8125rem]">{{ simulatedSessionClock }}</span>
               </div>
 
-              <div class="space-y-2.5 text-[0.875rem]">
-                <div class="rounded-2xl bg-[var(--surface)] px-3.5 py-2.5">
+              <div class="space-y-1.5 text-[0.8125rem] sm:space-y-2.5 sm:text-[0.875rem]">
+                <div class="rounded-2xl bg-[var(--surface)] px-3 py-2 sm:px-3.5 sm:py-2.5">
                   <p class="label text-[var(--accent)]">AI COACH</p>
                   <p class="mt-0.5 text-[var(--ink)]">{{ landing.stage.dialogue.aiPrompt }}</p>
                 </div>
 
-                <div class="ml-6 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface-sunken)] px-3.5 py-2.5">
+                <div class="ml-3 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface-sunken)] px-3 py-2 sm:ml-6 sm:px-3.5 sm:py-2.5">
                   <p class="label">YOU (SPOKEN)</p>
                   <p class="mt-0.5 text-[var(--ink-muted)]">{{ landing.stage.dialogue.userReply }}</p>
                 </div>
 
-                <div class="rounded-2xl bg-[var(--surface)] px-3.5 py-2.5">
+                <div class="rounded-2xl bg-[var(--surface)] px-3 py-2 sm:px-3.5 sm:py-2.5">
                   <p class="label text-[var(--accent)]">AI COACH</p>
                   <p class="mt-0.5 text-[var(--ink)]">{{ landing.stage.dialogue.aiFollowup }}</p>
                 </div>
@@ -440,44 +440,44 @@ const playgroundEnergy = ref(0.72)
 
             <!-- SCENE 5 CARD: Mistake Reflection & SM-2 Spaced Repetition -->
             <section
-              class="cinema-card absolute inset-x-0 mx-auto max-w-lg space-y-4 rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_95%,transparent)] p-5 shadow-2xl backdrop-blur-xl sm:p-6"
+              class="cinema-card col-start-1 row-start-1 mx-auto w-full max-w-lg space-y-2.5 self-center rounded-3xl border border-[var(--line-strong)] bg-[color-mix(in_oklab,var(--canvas-raised)_95%,transparent)] p-3.5 shadow-2xl backdrop-blur-xl sm:space-y-4 sm:p-6"
               :class="{ 'is-active': activeChapterIndex === 4 }"
               :inert="activeChapterIndex !== 4"
             >
-              <div class="space-y-2.5">
+              <div class="space-y-2 sm:space-y-2.5">
                 <div>
                   <p class="label">{{ landing.stage.reflection.youSaidLabel }}</p>
-                  <p class="text-[0.875rem] text-[var(--ink-faint)] line-through decoration-[var(--color-clay-400)]">
+                  <p class="text-[0.8125rem] text-[var(--ink-faint)] line-through decoration-[var(--color-clay-400)] sm:text-[0.875rem]">
                     {{ landing.stage.reflection.youSaid }}
                   </p>
                 </div>
 
                 <div>
                   <p class="label">{{ landing.stage.reflection.correctionLabel }}</p>
-                  <p class="text-[0.9375rem] font-medium text-[var(--color-sage-400)]">
+                  <p class="text-[0.875rem] font-medium text-[var(--color-sage-400)] [.theme-light_&]:text-[oklch(0.45_0.12_157)] sm:text-[0.9375rem]">
                     {{ landing.stage.reflection.correction }}
                   </p>
                 </div>
 
-                <p class="border-l-2 border-[var(--accent)] pl-3 text-[0.8125rem] leading-relaxed text-[var(--ink-muted)]">
+                <p class="border-l-2 border-[var(--accent)] pl-3 text-[0.75rem] leading-[1.7] text-[var(--ink-muted)] sm:text-[0.8125rem] sm:leading-[1.75]">
                   {{ landing.stage.reflection.explanation }}
                 </p>
               </div>
 
               <!-- SM-2 Retention Timeline -->
-              <div class="border-t border-[var(--line)] pt-3">
-                <p class="label mb-2">{{ landing.stage.reflection.scheduleTitle }}</p>
-                <div class="grid grid-cols-5 gap-1.5 text-center">
+              <div class="border-t border-[var(--line)] pt-2.5 sm:pt-3">
+                <p class="label mb-1.5 sm:mb-2">{{ landing.stage.reflection.scheduleTitle }}</p>
+                <div class="grid grid-cols-5 gap-1 text-center sm:gap-1.5">
                   <div
                     v-for="slot in landing.stage.reflection.schedule"
                     :key="slot.label"
-                    class="rounded-xl border px-2 py-1.5 text-[0.75rem]"
+                    class="min-w-0 rounded-xl border px-0.5 py-1.5 text-[0.625rem] sm:px-2 sm:text-[0.75rem]"
                     :class="slot.active
                       ? 'border-[var(--accent)] bg-[var(--accent-dim)] font-semibold text-[var(--accent)]'
                       : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-faint)]'"
                   >
-                    <p class="text-[0.625rem]">{{ slot.label }}</p>
-                    <p class="tnum mt-0.5">{{ slot.interval }}</p>
+                    <p class="truncate text-[0.625rem]">{{ slot.label }}</p>
+                    <p class="tnum mt-0.5 whitespace-nowrap">{{ slot.interval }}</p>
                   </div>
                 </div>
               </div>
@@ -486,16 +486,20 @@ const playgroundEnergy = ref(0.72)
         </div>
 
         <!-- Bottom Video-Style Chapter Scrubber Bar -->
-        <div class="relative z-20 mx-auto w-full max-w-6xl px-5 pb-5 sm:px-6 sm:pb-7">
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[color-mix(in_oklab,var(--surface-strong)_82%,transparent)] p-2 backdrop-blur-xl">
-            <div class="flex flex-wrap items-center gap-1 sm:gap-1.5" role="tablist" :aria-label="landing.stage.chapterListLabel">
+        <div class="relative z-20 mx-auto w-full max-w-6xl px-4 pb-3 sm:px-6 sm:pb-7">
+          <div class="flex items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[color-mix(in_oklab,var(--surface-strong)_82%,transparent)] p-1.5 backdrop-blur-xl sm:p-2">
+            <div
+              class="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto pr-4 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)] [scrollbar-width:none] sm:gap-1.5 lg:flex-wrap lg:overflow-visible lg:pr-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
+              role="tablist"
+              :aria-label="landing.stage.chapterListLabel"
+            >
               <button
                 v-for="(chapter, idx) in landing.chapters"
                 :key="chapter.id"
                 type="button"
                 role="tab"
                 :aria-selected="activeChapterIndex === idx"
-                class="flex items-center gap-2 rounded-xl px-3 py-1.5 text-[0.75rem] font-medium transition-all sm:text-[0.8125rem]"
+                class="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[0.75rem] font-medium whitespace-nowrap transition-all focus-visible:outline-offset-[-2px] sm:gap-2 sm:px-3 sm:text-[0.8125rem] lg:min-h-0"
                 :class="activeChapterIndex === idx
                   ? 'bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm'
                   : 'text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]'"
@@ -508,7 +512,7 @@ const playgroundEnergy = ref(0.72)
 
             <button
               type="button"
-              class="ml-auto inline-flex items-center gap-2 rounded-xl border border-[var(--line-strong)] px-3 py-1.5 font-mono text-[0.75rem] text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--line-strong)] px-2.5 py-1.5 font-mono text-[0.6875rem] whitespace-nowrap text-[var(--ink-muted)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] sm:px-3 sm:text-[0.75rem] lg:min-h-0"
               @click="toggleAutoplay"
             >
               <span>{{ autoplaying ? '❚❚ PAUSE' : '▶ AUTOPLAY' }}</span>

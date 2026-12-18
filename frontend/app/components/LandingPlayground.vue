@@ -27,12 +27,12 @@ function onEnergyInput(event: Event): void {
   <!-- =======================================================================
        INTERACTIVE ORB PLAYGROUND (#interactive)
        ======================================================================= -->
-  <section id="interactive" class="mx-auto max-w-6xl border-t border-[var(--line)] px-5 py-24 sm:px-6 md:py-32">
-    <div class="grid items-center gap-12 rounded-3xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 sm:p-10 lg:grid-cols-[1fr_1fr]">
-      <div class="space-y-6">
+  <section id="interactive" class="mx-auto max-w-6xl border-t border-[var(--line)] px-4 py-16 sm:px-6 sm:py-24 md:py-32">
+    <div class="grid items-center gap-8 rounded-3xl border border-[var(--line-strong)] bg-[var(--surface)] p-5 sm:gap-12 sm:p-10 lg:grid-cols-[1fr_1fr]">
+      <div class="min-w-0 space-y-6">
         <div class="space-y-3">
           <p class="label text-[var(--accent)]">{{ landing.playground.eyebrow }}</p>
-          <h2 class="display text-[clamp(1.625rem,3.2vw,2.375rem)] leading-tight">
+          <h2 class="display text-[clamp(1.5rem,1.15rem+1.6vw,2.375rem)] leading-[1.25]">
             {{ landing.playground.title }}
           </h2>
           <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
@@ -46,7 +46,7 @@ function onEnergyInput(event: Event): void {
             v-for="item in landing.playground.states"
             :key="item.state"
             type="button"
-            class="rounded-2xl border px-3.5 py-2.5 text-left transition"
+            class="min-h-11 min-w-0 rounded-2xl border px-3 py-2.5 text-left transition sm:px-3.5"
             :class="state === item.state
               ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--accent)]'
               : 'border-[var(--line)] bg-[var(--surface-sunken)] text-[var(--ink-muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'"
@@ -57,12 +57,12 @@ function onEnergyInput(event: Event): void {
           </button>
         </div>
 
-        <p class="rounded-2xl bg-[var(--surface-sunken)] px-4 py-3 text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
+        <p class="rounded-2xl bg-[var(--surface-sunken)] px-4 py-3 text-[0.875rem] leading-[1.75] text-[var(--ink-muted)]">
           {{ landing.playground.states.find((s) => s.state === state)?.desc }}
         </p>
 
         <!-- Voice Energy Slider -->
-        <label class="block space-y-2">
+        <label class="block space-y-1.5">
           <div class="flex items-center justify-between text-[0.8125rem]">
             <span class="text-[var(--ink-muted)]">{{ landing.playground.energyLabel }}</span>
             <span class="tnum font-mono text-[var(--accent)]">{{ Math.round(energy * 100) }}%</span>
@@ -73,7 +73,7 @@ function onEnergyInput(event: Event): void {
             min="0.08"
             max="1"
             step="0.02"
-            class="w-full accent-[var(--accent)]"
+            class="h-11 w-full cursor-pointer accent-[var(--accent)]"
             :aria-label="landing.playground.energyLabel"
             @input="onEnergyInput"
           >
@@ -81,7 +81,7 @@ function onEnergyInput(event: Event): void {
       </div>
 
       <div class="flex flex-col items-center justify-center">
-        <div class="relative aspect-square w-[min(76vw,22rem)]">
+        <div class="relative aspect-square w-[min(70vw,22rem)]">
           <div
             class="pointer-events-none absolute inset-[8%] rounded-full border border-[var(--line)] bg-[var(--surface-sunken)] shadow-inner"
             aria-hidden="true"

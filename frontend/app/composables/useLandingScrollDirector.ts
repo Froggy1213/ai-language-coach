@@ -95,13 +95,23 @@ export function useLandingScrollDirector({
       return
     }
 
-    // If the user hasn't reached the cinema track or already finished it, align to the start of the track.
+    // If the user hasn't reached the cinema track or already finished it, align to the start of the track
+    // before launching the rAF scroll loop so frame 1 does not cancel smooth scroll or trip trackProgress >= 0.995.
     const rect = container.getBoundingClientRect()
     if (trackProgress.value >= 0.98 || rect.top > window.innerHeight * 0.5) {
       window.scrollTo({
         top: window.scrollY + rect.top - 64,
-        behavior: 'smooth',
+        behavior: 'auto',
       })
+      const headerOffset = 64
+      const updatedRect = container.getBoundingClientRect()
+      const scrollableDistance = Math.max(1, updatedRect.height - (window.innerHeight - headerOffset))
+      const rawProgress = (headerOffset - updatedRect.top) / scrollableDistance
+      trackProgress.value = Math.max(0, Math.min(1, rawProgress))
+      activeChapterIndex.value = Math.min(
+        landing.chapters.length - 1,
+        Math.floor(trackProgress.value * landing.chapters.length),
+      )
     }
 
     autoplaying.value = true
@@ -170,7 +180,10 @@ export function useLandingScrollDirector({
       }
     }
 
-    const onUserScrollInput = (): void => {
+    const onUserScrollInput = (event: Event): void => {
+      if (event.type === 'touchstart' && event.target instanceof Element && event.target.closest('button, a, [role="tab"]')) {
+        return
+      }
       clearChapterLock()
       stopAutoplay()
     }
@@ -179,6 +192,7 @@ export function useLandingScrollDirector({
     window.addEventListener('resize', updateScrollDirector, { passive: true })
     window.addEventListener('wheel', onUserScrollInput, { passive: true })
     window.addEventListener('touchstart', onUserScrollInput, { passive: true })
+    window.addEventListener('touchmove', onUserScrollInput, { passive: true })
     updateScrollDirector()
 
     cleanupFns.push(() => {
@@ -186,6 +200,7 @@ export function useLandingScrollDirector({
       window.removeEventListener('resize', updateScrollDirector)
       window.removeEventListener('wheel', onUserScrollInput)
       window.removeEventListener('touchstart', onUserScrollInput)
+      window.removeEventListener('touchmove', onUserScrollInput)
       clearChapterLock()
       if (decayTimer) {
         clearTimeout(decayTimer)

@@ -45,7 +45,7 @@ const active = computed(() => {
 <template>
   <NuxtLink
     :to="to"
-    class="relative rounded-full px-3.5 py-1.5 transition-colors"
+    class="relative rounded-full px-3.5 py-1.5 whitespace-nowrap transition-colors"
     :class="active ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'"
     :aria-current="active ? 'page' : undefined"
   >

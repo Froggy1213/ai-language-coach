@@ -24,17 +24,17 @@ withDefaults(
 )
 
 const TONE_CLASSES: Record<'error' | 'warn' | 'info' | 'success', string> = {
-  error: 'border-[color-mix(in_oklab,var(--color-clay-400)_38%,transparent)] bg-[color-mix(in_oklab,var(--color-clay-500)_12%,transparent)] text-[var(--color-clay-400)]',
-  warn: 'border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] text-[var(--color-amber-bright)]',
+  error: 'border-[color-mix(in_oklab,var(--color-clay-400)_38%,transparent)] bg-[color-mix(in_oklab,var(--color-clay-500)_12%,transparent)] text-[var(--color-clay-400)] [.theme-light_&]:text-[oklch(0.48_0.16_24)]',
+  warn: 'border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] text-[var(--color-amber-bright)] [.theme-light_&]:text-[oklch(0.52_0.14_70)]',
   info: 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)]',
-  success: 'border-[color-mix(in_oklab,var(--color-sage-400)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_12%,transparent)] text-[var(--color-sage-400)]',
+  success: 'border-[color-mix(in_oklab,var(--color-sage-400)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_12%,transparent)] text-[var(--color-sage-400)] [.theme-light_&]:text-[oklch(0.45_0.12_157)]',
 }
 </script>
 
 <template>
   <div
     v-if="message || $slots.default"
-    class="rounded-2xl border px-4 py-3 text-[0.9375rem] leading-relaxed"
+    class="min-w-0 rounded-2xl border px-4 py-3 text-[0.9375rem] leading-[1.75] break-words"
     :class="TONE_CLASSES[tone]"
     :role="tone === 'error' ? 'alert' : 'status'"
   >

@@ -101,13 +101,13 @@ async function handleResend(): Promise<void> {
 </script>
 
 <template>
-  <section class="mx-auto flex min-h-[70dvh] max-w-sm flex-col justify-center space-y-8">
+  <section class="mx-auto flex min-h-[70dvh] max-w-sm flex-col justify-center space-y-8 py-2">
     <header class="space-y-3">
       <div class="flex items-center gap-2.5">
         <span class="size-1.5 rounded-full bg-[var(--accent)]" />
-        <span class="display text-[1.0625rem] tracking-tight">{{ app.name }}</span>
+        <span class="display text-[1.0625rem] tracking-normal">{{ app.name }}</span>
       </div>
-      <h1 class="display text-[1.75rem] leading-tight">{{ copy.title }}</h1>
+      <h1 class="display text-[1.75rem] leading-[1.3]">{{ copy.title }}</h1>
     </header>
 
     <UiNotice v-if="status === 'verifying'" tone="info">
@@ -125,7 +125,7 @@ async function handleResend(): Promise<void> {
           {{ copy.toHome }}
         </UiButtonLink>
         <p class="text-[0.875rem] text-[var(--ink-muted)]">
-          <NuxtLink to="/settings/account" class="text-[var(--accent)] underline-offset-4 hover:underline">
+          <NuxtLink to="/settings/account" class="inline-flex min-h-11 items-center text-[var(--accent)] underline-offset-4 hover:underline">
             {{ copy.toAccountSettings }}
           </NuxtLink>
         </p>
@@ -162,10 +162,10 @@ async function handleResend(): Promise<void> {
         </UiButton>
 
         <div class="flex flex-wrap items-center justify-between gap-3 text-[0.875rem] text-[var(--ink-muted)]">
-          <NuxtLink to="/settings/account" class="text-[var(--accent)] underline-offset-4 hover:underline">
+          <NuxtLink to="/settings/account" class="inline-flex min-h-11 items-center text-[var(--accent)] underline-offset-4 hover:underline">
             {{ copy.toAccountSettings }}
           </NuxtLink>
-          <NuxtLink to="/" class="text-[var(--accent)] underline-offset-4 hover:underline">
+          <NuxtLink to="/" class="inline-flex min-h-11 items-center text-[var(--accent)] underline-offset-4 hover:underline">
             {{ copy.toHome }}
           </NuxtLink>
         </div>

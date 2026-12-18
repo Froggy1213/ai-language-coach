@@ -26,6 +26,6 @@ withDefaults(
       <input class="field-input">
     </slot>
 
-    <span v-if="hint" class="block text-[0.75rem] text-[var(--ink-faint)]">{{ hint }}</span>
+    <span v-if="hint" class="block text-[0.75rem] leading-[1.7] text-[var(--ink-faint)]">{{ hint }}</span>
   </label>
 </template>

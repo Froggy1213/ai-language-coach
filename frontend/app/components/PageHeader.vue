@@ -24,15 +24,15 @@ withDefaults(
 </script>
 
 <template>
-  <header class="space-y-2">
+  <header class="min-w-0 space-y-2">
     <p v-if="eyebrow" class="label">{{ eyebrow }}</p>
     <h1
-      class="text-[1.625rem] leading-[1.3] font-semibold tracking-[0.02em] text-[var(--ink)] sm:text-[1.875rem]"
+      class="break-words text-[1.5rem] leading-[1.3] font-semibold tracking-[0.02em] text-[var(--ink)] sm:text-[1.875rem]"
       :class="display ? 'display' : ''"
     >
       {{ title }}
     </h1>
-    <p v-if="lead" class="max-w-[46ch] text-[0.9375rem] leading-relaxed text-[var(--ink-muted)]">
+    <p v-if="lead" class="max-w-[46ch] break-words text-[0.9375rem] leading-[1.75] text-[var(--ink-muted)]">
       {{ lead }}
     </p>
     <slot />

@@ -40,7 +40,8 @@ withDefaults(
     :disabled="disabled || loading"
     :class="[
       BUTTON_BASE_CLASS,
-      'disabled:pointer-events-none disabled:opacity-45',
+      'max-w-full text-center disabled:pointer-events-none disabled:opacity-45 max-sm:py-2 max-sm:whitespace-normal',
+      size === 'sm' ? 'max-sm:min-h-11' : '',
       BUTTON_VARIANT_CLASSES[variant],
       BUTTON_SIZE_CLASSES[size],
       block ? 'w-full' : '',

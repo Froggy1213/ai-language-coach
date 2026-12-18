@@ -35,6 +35,8 @@ withDefaults(
     :to="to"
     :class="[
       BUTTON_BASE_CLASS,
+      'max-w-full text-center max-sm:py-2 max-sm:whitespace-normal',
+      size === 'sm' ? 'max-sm:min-h-11' : '',
       BUTTON_VARIANT_CLASSES[variant],
       BUTTON_SIZE_CLASSES[size],
       block ? 'w-full' : '',

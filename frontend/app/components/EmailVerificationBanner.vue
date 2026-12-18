@@ -100,19 +100,19 @@ async function handleResend(): Promise<void> {
     data-testid="email-verification-banner"
     class="rounded-2xl border border-[color-mix(in_oklab,var(--color-amber-bright)_32%,var(--line))] bg-[var(--surface)] px-4 py-3.5"
   >
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0 flex-1 space-y-2">
+    <div class="flex items-start justify-between gap-2 sm:gap-3">
+      <div class="min-w-0 flex-1 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)]">
+          <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)] [.theme-light_&]:text-[oklch(0.52_0.14_70)]">
             <span aria-hidden="true" class="size-1.5 rounded-full bg-[var(--color-amber-bright)]" />
             {{ copy.badge }}
           </span>
-          <p class="text-[0.875rem] leading-relaxed text-[var(--ink)]">
+          <p class="min-w-0 max-w-full text-[0.875rem] leading-[1.75] break-words text-[var(--ink)]">
             {{ copy.message(user.email) }}
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <UiButton
             type="button"
             variant="quiet"
@@ -135,7 +135,7 @@ async function handleResend(): Promise<void> {
 
           <NuxtLink
             to="/settings/account"
-            class="text-[0.8125rem] text-[var(--accent)] underline-offset-4 hover:underline"
+            class="inline-flex min-h-11 items-center text-[0.8125rem] text-[var(--accent)] underline-offset-4 hover:underline"
           >
             {{ copy.toAccountSettings }}
           </NuxtLink>
@@ -147,7 +147,7 @@ async function handleResend(): Promise<void> {
 
       <button
         type="button"
-        class="grid size-8 shrink-0 place-items-center rounded-full text-[var(--ink-faint)] transition hover:bg-[var(--surface-raised)] hover:text-[var(--ink)]"
+        class="-mt-1.5 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-[var(--ink-faint)] transition hover:bg-[var(--surface-strong)] hover:text-[var(--ink)]"
         :aria-label="copy.dismissLabel"
         data-testid="email-verification-banner-dismiss"
         @click="dismiss"

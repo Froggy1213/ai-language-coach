@@ -99,10 +99,10 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
   <LandingScrollytelling v-if="showLanding" />
 
   <template v-else>
-    <section class="space-y-10">
+    <section class="space-y-8 sm:space-y-10">
       <header class="space-y-1.5">
         <p class="label">{{ dateLabel }}</p>
-        <h1 class="display text-[1.75rem] leading-[1.25] tracking-[0.02em] sm:text-[2rem]">
+        <h1 class="display text-[1.5rem] leading-[1.3] tracking-[0.02em] break-words sm:text-[2rem]">
           {{ firstName ? today.greetingWithName(greeting, firstName) : greeting }}
         </h1>
       </header>
@@ -147,7 +147,7 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
                without a border colour doing all the work. -->
           <div class="h-px w-full bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent opacity-60" />
 
-          <div class="space-y-5 p-6 sm:p-7">
+          <div class="space-y-5 p-5 sm:p-7">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p class="label">{{ today.continueLabel }}</p>
               <span class="tnum text-[0.75rem] text-[var(--ink-faint)]">
@@ -155,7 +155,7 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
               </span>
               <span
                 v-if="readyCard.needsPractice"
-                class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2.5 py-0.5 text-[0.6875rem] font-semibold tracking-[0.06em] text-[var(--color-amber-bright)]"
+                class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2.5 py-0.5 text-[0.6875rem] font-semibold tracking-[0.06em] text-[var(--color-amber-bright)] [.theme-light_&]:text-[oklch(0.52_0.14_70)]"
                 data-testid="today-weak-spot-badge"
               >
                 {{ today.weakSpotLabel }}
@@ -163,27 +163,27 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
             </div>
 
             <div class="space-y-1.5">
-              <h2 class="display text-[1.5rem] leading-snug tracking-[0.01em] sm:text-[1.75rem]">
+              <h2 class="display text-[1.375rem] leading-snug tracking-[0.01em] break-words sm:text-[1.75rem]">
                 {{ readyCard.grammarPoint.title }}
               </h2>
               <p
                 v-if="readyCard.needsPractice"
-                class="text-[0.8125rem] text-[var(--color-amber-bright)]"
+                class="text-[0.8125rem] leading-[1.7] text-[var(--color-amber-bright)] [.theme-light_&]:text-[oklch(0.52_0.14_70)]"
                 data-testid="today-weak-spot-hint"
               >
                 {{ today.weakSpotHint }}
               </p>
             </div>
 
-            <p class="rounded-2xl bg-[var(--surface-sunken)] px-4 py-3.5 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+            <p class="rounded-2xl bg-[var(--surface-sunken)] px-4 py-3.5 text-[0.9375rem] leading-[1.8] break-words text-[var(--ink-muted)]">
               {{ readyCard.practicePrompt }}
             </p>
 
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <UiButtonLink :to="`/lesson/${readyCard.id}`" variant="primary" size="lg">
+            <div class="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+              <UiButtonLink :to="`/lesson/${readyCard.id}`" variant="primary" size="lg" class="w-full sm:w-auto">
                 {{ today.talkCta }}
               </UiButtonLink>
-              <UiButtonLink to="/roadmap" variant="ghost" size="lg">
+              <UiButtonLink to="/roadmap" variant="ghost" size="lg" class="w-full sm:w-auto">
                 {{ today.roadmapLink }}
               </UiButtonLink>
             </div>
@@ -197,7 +197,7 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
       </UiNotice>
 
       <!-- No roadmap yet: one decision, two honest paths to it. -->
-      <article v-else-if="!fetching" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-7">
+      <article v-else-if="!fetching" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-7">
         <div class="space-y-2">
           <h2 class="display text-[1.375rem] leading-snug">{{ today.noRoadmap }}</h2>
           <p class="max-w-[44ch] text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
@@ -207,11 +207,11 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
 
         <UiNotice v-if="buildError" :message="buildError" />
 
-        <div class="flex flex-wrap items-center gap-3">
-          <UiButtonLink to="/level" variant="primary" size="lg">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <UiButtonLink to="/level" variant="primary" size="lg" class="w-full sm:w-auto">
             {{ today.takeAssessment }}
           </UiButtonLink>
-          <UiButton variant="quiet" size="lg" :loading="building" @click="buildRoadmap">
+          <UiButton variant="quiet" size="lg" class="w-full sm:w-auto" :loading="building" @click="buildRoadmap">
             {{ building ? roadmapCopy.building : today.buildFirst }}
           </UiButton>
         </div>
@@ -219,8 +219,8 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
     </section>
 
     <!-- Context, not a dashboard: three facts the learner might act on. -->
-    <section v-if="roadmap" class="mt-12 grid grid-cols-2 gap-x-6 gap-y-8 border-t border-[var(--line)] pt-8 sm:grid-cols-3">
-      <div class="space-y-1.5">
+    <section v-if="roadmap" class="mt-10 grid grid-cols-2 gap-x-5 gap-y-6 border-t border-[var(--line)] pt-7 sm:mt-12 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-8 sm:pt-8">
+      <div class="min-w-0 space-y-1.5">
         <p class="label">{{ today.stats.progress }}</p>
         <p class="tnum display text-[1.5rem] leading-none">
           {{ completedCount }}<span class="text-[1rem] text-[var(--ink-faint)]"> / {{ totalCount }}</span>
@@ -228,7 +228,7 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
         <UiProgress :value="completedCount" :total="totalCount" />
       </div>
 
-      <NuxtLink to="/review" class="group space-y-1.5">
+      <NuxtLink to="/review" class="group block min-h-11 min-w-0 space-y-1.5">
         <p class="label">{{ today.stats.due }}</p>
         <p class="tnum display text-[1.5rem] leading-none transition-colors group-hover:text-[var(--accent)]">
           {{ dueCount }}<span class="ml-1 text-[0.875rem] text-[var(--ink-faint)]">{{ COUNTER.items }}</span>
@@ -238,7 +238,7 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
         </p>
       </NuxtLink>
 
-      <div class="space-y-1.5">
+      <div class="col-span-2 min-w-0 space-y-1.5 border-t border-[var(--line)] pt-5 sm:col-span-1 sm:border-t-0 sm:pt-0">
         <p class="label">{{ today.stats.level }}</p>
         <div class="flex flex-wrap items-center gap-2">
           <p class="tnum display text-[1.5rem] leading-none">{{ user?.currentLevel ?? '—' }}</p>
@@ -252,23 +252,21 @@ const firstName = computed(() => user.value?.name?.split(/\s+/)[0] ?? '')
         </div>
         <p
           v-if="calibrationRemaining > 0"
-          class="text-[0.75rem] text-[var(--ink-faint)]"
+          class="text-[0.75rem] leading-[1.7] text-[var(--ink-faint)]"
           data-testid="calibrating-progress"
         >
           {{ today.calibration.progress(calibrationRemaining) }}
         </p>
-        <!-- A bare text link is only ~16px tall. The pseudo-element grows the
-             touch target to a comfortable size without changing the layout. -->
         <NuxtLink
           to="/level"
-          class="relative inline-block text-[0.8125rem] text-[var(--ink-faint)] transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-[var(--accent)]"
+          class="-my-2.5 inline-flex min-h-11 items-center text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--accent)]"
         >
           {{ today.stats.retakeLevel }}
         </NuxtLink>
       </div>
     </section>
 
-    <p v-if="roadmap && readyCard" class="mt-10 text-[0.8125rem] text-[var(--ink-faint)]">
+    <p v-if="roadmap && readyCard" class="mt-8 text-[0.8125rem] leading-[1.75] text-[var(--ink-faint)] sm:mt-10">
       {{ today.streakHint }}
     </p>
   </template>
