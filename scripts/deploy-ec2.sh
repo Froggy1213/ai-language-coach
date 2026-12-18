@@ -95,6 +95,7 @@ if [[ ! "$TIMEOUT" =~ ^[0-9]+$ ]] || [[ "$TIMEOUT" -le 0 ]]; then
 fi
 
 read -r -d '' REMOTE_SCRIPT << EOF || true
+bash -s <<'__KIRIE_DEPLOY_EOF__'
 set -euo pipefail
 
 APP_DIR='${APP_DIR}'
@@ -209,6 +210,7 @@ echo "=== Pruning dangling images (volumes untouched) ==="
 docker image prune -f
 
 echo "=== Deploy complete: \$(git rev-parse --short HEAD) ==="
+__KIRIE_DEPLOY_EOF__
 EOF
 
 echo "=== EC2 SSM Deployment ==="
