@@ -218,7 +218,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
 <template>
   <div
     data-testid="custom-scenario-builder"
-    class="space-y-6 rounded-3xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 sm:p-7"
+    class="min-w-0 space-y-5 rounded-3xl border border-[var(--line-strong)] bg-[var(--surface)] p-4 sm:space-y-6 sm:p-7"
   >
     <UiNotice v-if="errorMessage" :message="errorMessage" />
 
@@ -230,10 +230,10 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
     >
       <div class="space-y-1.5">
         <p class="label">{{ talk.custom.stepPromptLabel }}</p>
-        <h2 class="display text-[1.25rem] leading-snug tracking-[0.01em] sm:text-[1.375rem]">
+        <h2 class="display break-words text-[1.25rem] leading-snug tracking-[0.01em] sm:text-[1.375rem]">
           {{ talk.custom.stepPromptTitle }}
         </h2>
-        <p class="text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
+        <p class="break-words text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
           {{ talk.custom.stepPromptHint }}
         </p>
       </div>
@@ -249,12 +249,12 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
           rows="3"
           maxlength="500"
           :placeholder="talk.custom.promptPlaceholder"
-          class="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface-sunken)] px-4 py-3 text-[0.9375rem] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:outline-none"
+          class="min-h-[5.5rem] w-full min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--surface-sunken)] px-4 py-3 text-base leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-faint)] focus:border-[var(--accent)] focus:outline-none"
         />
       </div>
 
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-2">
+        <div class="min-w-0 space-y-2">
           <label for="custom-scenario-register" class="label block">
             {{ talk.custom.toneLabel }}
           </label>
@@ -262,7 +262,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             id="custom-scenario-register"
             v-model="form.register"
             data-testid="custom-scenario-register-select"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           >
             <option v-for="reg in registers" :key="reg.value" :value="reg.value">
               {{ reg.label }}
@@ -270,7 +270,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
           </select>
         </div>
 
-        <div class="space-y-2">
+        <div class="min-w-0 space-y-2">
           <label for="custom-scenario-level" class="label block">
             {{ talk.custom.levelLabel }}
           </label>
@@ -278,7 +278,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             id="custom-scenario-level"
             v-model="form.level"
             data-testid="custom-scenario-level-select"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           >
             <option v-for="lvl in levels" :key="lvl" :value="lvl">
               {{ lvl }}
@@ -287,13 +287,14 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3 pt-1">
+      <div class="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <UiButton
           type="submit"
           variant="primary"
           size="lg"
           :loading="drafting"
           :disabled="!canDraft"
+          class="w-full sm:w-auto"
           data-testid="custom-scenario-draft-submit"
         >
           {{ drafting ? talk.custom.drafting : talk.custom.draftCta }}
@@ -304,6 +305,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
           variant="ghost"
           size="lg"
           :disabled="drafting"
+          class="w-full sm:w-auto"
           @click="emit('cancel')"
         >
           {{ talk.custom.cancel }}
@@ -315,10 +317,10 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
     <div v-else class="space-y-6" data-testid="custom-scenario-confirm-step">
       <div class="space-y-2">
         <p class="label text-[var(--accent)]">{{ talk.custom.stepConfirmLabel }}</p>
-        <h2 class="display text-[1.25rem] leading-snug tracking-[0.01em] sm:text-[1.375rem]">
+        <h2 class="display break-words text-[1.25rem] leading-snug tracking-[0.01em] sm:text-[1.375rem]">
           {{ talk.custom.stepConfirmTitle }}
         </h2>
-        <p class="text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
+        <p class="break-words text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
           {{ talk.custom.stepConfirmLead }}
         </p>
       </div>
@@ -334,12 +336,13 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             v-model="promptText"
             type="text"
             maxlength="500"
-            class="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-[0.875rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none sm:min-h-11"
           >
           <UiButton
             type="button"
             variant="quiet"
             size="sm"
+            class="min-h-11 w-full shrink-0 sm:min-h-9 sm:w-auto"
             :loading="drafting"
             :disabled="!canDraft"
             data-testid="custom-scenario-regenerate-button"
@@ -352,7 +355,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
 
       <!-- Editable visible fields of the AI-refined scenario -->
       <div class="grid gap-4 sm:grid-cols-2">
-        <div class="space-y-1.5 sm:col-span-2">
+        <div class="min-w-0 space-y-1.5 sm:col-span-2">
           <label for="confirm-title" class="label block">{{ talk.custom.fieldTitle }}</label>
           <input
             id="confirm-title"
@@ -360,11 +363,11 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-title-input"
             type="text"
             maxlength="140"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           >
         </div>
 
-        <div class="space-y-1.5 sm:col-span-2">
+        <div class="min-w-0 space-y-1.5 sm:col-span-2">
           <label for="confirm-summary" class="label block">{{ talk.custom.fieldSummary }}</label>
           <textarea
             id="confirm-summary"
@@ -372,16 +375,16 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-summary-input"
             rows="2"
             maxlength="260"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="min-w-0 space-y-1.5">
           <label for="confirm-register" class="label block">{{ talk.custom.toneLabel }}</label>
           <select
             id="confirm-register"
             v-model="form.register"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           >
             <option v-for="reg in registers" :key="reg.value" :value="reg.value">
               {{ reg.label }}
@@ -389,12 +392,12 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
           </select>
         </div>
 
-        <div class="space-y-1.5">
+        <div class="min-w-0 space-y-1.5">
           <label for="confirm-level" class="label block">{{ talk.custom.levelLabel }}</label>
           <select
             id="confirm-level"
             v-model="form.level"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="min-h-12 w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           >
             <option v-for="lvl in levels" :key="lvl" :value="lvl">
               {{ lvl }}
@@ -402,7 +405,7 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
           </select>
         </div>
 
-        <div class="space-y-1.5 sm:col-span-2">
+        <div class="min-w-0 space-y-1.5 sm:col-span-2">
           <label for="confirm-setting" class="label block">{{ talk.custom.fieldSetting }}</label>
           <textarea
             id="confirm-setting"
@@ -410,11 +413,11 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-setting-input"
             rows="2"
             maxlength="260"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="min-w-0 space-y-1.5">
           <label for="confirm-ai-role" class="label block">{{ talk.custom.fieldAiRole }}</label>
           <textarea
             id="confirm-ai-role"
@@ -422,11 +425,11 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-ai-role-input"
             rows="2"
             maxlength="200"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div class="space-y-1.5">
+        <div class="min-w-0 space-y-1.5">
           <label for="confirm-learner-role" class="label block">{{ talk.custom.fieldLearnerRole }}</label>
           <textarea
             id="confirm-learner-role"
@@ -434,11 +437,11 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-learner-role-input"
             rows="2"
             maxlength="200"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div class="space-y-1.5 sm:col-span-2">
+        <div class="min-w-0 space-y-1.5 sm:col-span-2">
           <label for="confirm-learner-goal" class="label block">{{ talk.custom.fieldLearnerGoal }}</label>
           <textarea
             id="confirm-learner-goal"
@@ -446,17 +449,17 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
             data-testid="confirm-learner-goal-input"
             rows="2"
             maxlength="220"
-            class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+            class="w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div class="space-y-2.5 sm:col-span-2">
-          <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0 space-y-2.5 sm:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="label">{{ talk.custom.fieldPhrases }}</span>
             <button
               v-if="form.usefulPhrases.length < 5"
               type="button"
-              class="text-[0.8125rem] font-medium text-[var(--accent)] hover:underline"
+              class="inline-flex min-h-11 items-center rounded-lg px-2.5 -mr-2 text-[0.8125rem] font-medium text-[var(--accent)] hover:underline sm:min-h-9"
               @click="addPhrase"
             >
               + {{ talk.custom.addPhrase }}
@@ -474,12 +477,12 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
                 :data-testid="`confirm-phrase-input-${index}`"
                 type="text"
                 maxlength="160"
-                class="min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2 text-[0.9375rem] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                class="min-h-12 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-[var(--surface-sunken)] px-3.5 py-2.5 text-base text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none sm:min-h-11"
               >
               <button
                 v-if="form.usefulPhrases.length > 3"
                 type="button"
-                class="shrink-0 rounded-lg px-2 py-1 text-[0.75rem] text-[var(--ink-faint)] hover:text-[var(--ink)]"
+                class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--line)] px-3 text-[0.8125rem] text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:min-h-9 sm:border-0 sm:px-2"
                 @click="removePhrase(index)"
               >
                 {{ talk.custom.removePhrase }}
@@ -489,40 +492,45 @@ async function submitConfirm(startImmediately: boolean): Promise<void> {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3 pt-2">
+      <div class="flex flex-col gap-2.5 border-t border-[var(--line)] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <UiButton
           type="button"
           variant="primary"
           size="lg"
           :loading="confirming"
           :disabled="!canConfirm"
+          class="w-full sm:w-auto"
           data-testid="custom-scenario-confirm-start"
           @click="submitConfirm(true)"
         >
           {{ confirming ? talk.custom.confirming : talk.custom.confirmAndStart }}
         </UiButton>
 
-        <UiButton
-          type="button"
-          variant="quiet"
-          size="lg"
-          :loading="confirming"
-          :disabled="!canConfirm"
-          data-testid="custom-scenario-confirm-save"
-          @click="submitConfirm(false)"
-        >
-          {{ talk.custom.confirmAndSave }}
-        </UiButton>
+        <div class="flex flex-wrap items-center gap-2 sm:contents">
+          <UiButton
+            type="button"
+            variant="quiet"
+            size="lg"
+            :loading="confirming"
+            :disabled="!canConfirm"
+            class="min-w-[10rem] flex-1 sm:flex-initial"
+            data-testid="custom-scenario-confirm-save"
+            @click="submitConfirm(false)"
+          >
+            {{ talk.custom.confirmAndSave }}
+          </UiButton>
 
-        <UiButton
-          type="button"
-          variant="ghost"
-          size="lg"
-          :disabled="confirming || drafting"
-          @click="emit('cancel')"
-        >
-          {{ talk.custom.cancel }}
-        </UiButton>
+          <UiButton
+            type="button"
+            variant="ghost"
+            size="lg"
+            :disabled="confirming || drafting"
+            class="min-w-[5.5rem]"
+            @click="emit('cancel')"
+          >
+            {{ talk.custom.cancel }}
+          </UiButton>
+        </div>
       </div>
     </div>
   </div>

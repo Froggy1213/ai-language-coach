@@ -33,7 +33,7 @@ const pitfalls = computed(() => props.cheatSheet.pitfalls.filter(Boolean))
       <span class="shrink-0 text-[0.8125rem] font-medium tracking-[0.06em] text-[var(--ink-muted)]">
         {{ expanded ? lesson.cheatSheetClose : lesson.cheatSheetOpen }}
       </span>
-      <span class="ml-auto truncate font-mono text-[0.8125rem] text-[var(--accent)]">
+      <span class="min-w-0 flex-1 text-right font-mono text-[0.8125rem] leading-snug break-words text-[var(--accent)]">
         {{ cheatSheet.formula }}
       </span>
       <svg
@@ -53,7 +53,7 @@ const pitfalls = computed(() => props.cheatSheet.pitfalls.filter(Boolean))
     <div v-if="expanded" class="space-y-5 border-t border-[var(--line)] px-4 py-4">
       <div class="space-y-1.5">
         <p class="label">Rule</p>
-        <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink)]">{{ cheatSheet.rule }}</p>
+        <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink)]">{{ cheatSheet.rule }}</p>
       </div>
 
       <div v-if="examples.length" class="space-y-2">
@@ -62,7 +62,7 @@ const pitfalls = computed(() => props.cheatSheet.pitfalls.filter(Boolean))
           <li
             v-for="example in examples"
             :key="example"
-            class="border-l border-[var(--line-strong)] pl-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
+            class="break-words border-l border-[var(--line-strong)] pl-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
           >
             {{ example }}
           </li>
@@ -75,7 +75,7 @@ const pitfalls = computed(() => props.cheatSheet.pitfalls.filter(Boolean))
           <li
             v-for="pitfall in pitfalls"
             :key="pitfall"
-            class="text-[0.875rem] leading-[1.8] text-[color-mix(in_oklab,var(--color-amber-bright)_82%,var(--ink))]"
+            class="break-words text-[0.875rem] leading-[1.8] text-[color-mix(in_oklab,var(--color-amber-bright)_82%,var(--ink))] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_55%,var(--ink))]"
           >
             {{ pitfall }}
           </li>

@@ -43,8 +43,8 @@ const {
     />
 
     <template v-else-if="roadmap">
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div class="w-full max-w-md flex-1">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div class="w-full sm:max-w-md sm:flex-1">
           <UiProgress
             :value="completedCount"
             :total="totalCount"
@@ -54,13 +54,13 @@ const {
 
         <!-- View segmented control (マップ / リスト) -->
         <div
-          class="inline-flex rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-0.5"
+          class="inline-flex self-start rounded-full border border-[var(--line-strong)] bg-[var(--surface)] p-0.5 sm:self-auto"
           role="group"
           :aria-label="copy.title"
         >
           <button
             type="button"
-            class="rounded-full px-3.5 py-1 text-[0.8125rem] font-medium transition-colors"
+            class="inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-[0.8125rem] font-medium transition-colors sm:min-h-9 sm:px-3.5 sm:py-1"
             :class="
               view === 'graph'
                 ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
@@ -74,7 +74,7 @@ const {
           </button>
           <button
             type="button"
-            class="rounded-full px-3.5 py-1 text-[0.8125rem] font-medium transition-colors"
+            class="inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-[0.8125rem] font-medium transition-colors sm:min-h-9 sm:px-3.5 sm:py-1"
             :class="
               view === 'list'
                 ? 'bg-[var(--accent)] text-[var(--accent-ink)]'

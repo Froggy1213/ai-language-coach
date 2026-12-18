@@ -64,7 +64,11 @@ type Channels = { r: number; g: number; b: number }
 const colorCache = new Map<string, Channels>()
 
 function resolveColor(token: string): Channels {
-  const cached = colorCache.get(token)
+  const themeKey = import.meta.client && document.documentElement.classList.contains('theme-light')
+    ? 'light'
+    : 'dark'
+  const cacheKey = `${themeKey}:${token}`
+  const cached = colorCache.get(cacheKey)
 
   if (cached) {
     return cached
@@ -98,7 +102,7 @@ function resolveColor(token: string): Channels {
     }
   }
 
-  colorCache.set(token, channels)
+  colorCache.set(cacheKey, channels)
 
   return channels
 }
@@ -321,7 +325,7 @@ onMounted(() => {
     // available along the *inscribed circle* keeps its shape circular while
     // guaranteeing the outermost stop lands safely inside the canvas.
     const slack
-      = ((Math.min(width, height) * 0.485) / Math.max(radius, 1)) / stops[stops.length - 1]!
+      = ((Math.min(width, height) * 0.475) / Math.max(radius, 1)) / stops[stops.length - 1]!
 
     for (let i = 0; i < stops.length; i += 1) {
       const reach = radius * stops[i]! * Math.min(1, slack)
@@ -407,7 +411,7 @@ onMounted(() => {
     const y = cy + radius * 1.02
     // Clamped against the space actually left below the sphere, squashed
     // vertically, so the soft edge always finishes inside the canvas.
-    const reach = Math.max(1, Math.min(radius * 0.72, (height - y) / 0.16 - 1))
+    const reach = Math.max(1, Math.min(radius * 0.72, (height - y) / 0.16 - 1, width * 0.48))
     const gradient = radial(cx, y, 0, reach)
     gradient.addColorStop(0, `rgba(4, 10, 16, ${0.3 + level.current * 0.1})`)
     gradient.addColorStop(0.5, 'rgba(4, 10, 16, 0.1)')
@@ -470,7 +474,7 @@ onMounted(() => {
       return
     }
 
-    const maxReach = Math.min(width, height) * 0.48
+    const maxReach = Math.min(width, height) * 0.47
 
     for (let i = 0; i < 2; i += 1) {
       const progress = ripple - i * 0.16
@@ -493,9 +497,11 @@ onMounted(() => {
     const activity = props.state === 'idle' ? 0.55 : 1
     const drift = 1 + level.current * 0.12
 
+    const maxDistance = Math.min(width, height) * 0.46
+
     for (const speck of specks) {
       const angle = speck.angle + t * speck.speed * (reducedMotion.value ? 0 : 1)
-      const distance = Math.max(0, radius * speck.radius * drift)
+      const distance = Math.min(maxDistance, Math.max(0, radius * speck.radius * drift))
       const x = cx + Math.cos(angle) * distance
       const y = cy + Math.sin(angle) * distance * 0.86
       const alpha = speck.alpha * activity * (0.5 + level.current * 0.9)
@@ -613,7 +619,7 @@ onMounted(() => {
     if (cachedState === 'thinking' && !reducedMotion.value) {
       const angle = elapsed * 1.5
       const headroom = (Math.min(width, height) * 0.5) / Math.max(radius, 1)
-      const distance = radius * Math.min(1.42, headroom - 0.36)
+      const distance = Math.max(0, radius * Math.min(1.38, headroom - 0.4))
       const x = cx + Math.cos(angle) * distance
       const y = cy + Math.sin(angle) * distance * 0.9
       const trail = radial(x, y, 0, radius * 0.34)

@@ -172,15 +172,15 @@ const ended = computed(() => status.value === 'ended')
     <template v-else-if="card">
       <!-- Lesson identity. Small on purpose: the orb is the subject here. The
            mode pill names what makes this screen different from a scenario. -->
-      <header class="mb-6 flex items-start justify-between gap-4">
-        <div class="min-w-0 space-y-1">
+      <header class="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 sm:gap-4">
+        <div class="min-w-0 flex-1 space-y-1">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p class="label">#{{ card.orderIndex }} · {{ card.grammarPoint.category }}</p>
             <span class="rounded-full bg-[var(--accent-dim)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.08em] text-[var(--accent)]">
               {{ lesson.mode }}
             </span>
           </div>
-          <h1 class="truncate text-[1.0625rem] leading-snug font-medium">
+          <h1 class="break-words text-[1.0625rem] leading-snug font-medium">
             {{ card.grammarPoint.title }}
           </h1>
         </div>
@@ -188,7 +188,7 @@ const ended = computed(() => status.value === 'ended')
         <NuxtLink
           v-if="!ended"
           to="/roadmap"
-          class="shrink-0 rounded-full border border-[var(--line)] px-3 py-1.5 text-[0.8125rem] text-[var(--ink-muted)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+          class="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[var(--line)] px-3.5 py-2 text-[0.8125rem] text-[var(--ink-muted)] transition hover:border-[var(--line-strong)] hover:text-[var(--ink)] sm:min-h-9 sm:px-3 sm:py-1.5"
         >
           {{ lesson.picker }}
         </NuxtLink>
@@ -196,15 +196,21 @@ const ended = computed(() => status.value === 'ended')
 
       <!-- Once the session ends the stage is replaced by the outcome: leaving a
            dead orb on screen would invite a tap that does nothing. -->
-      <div v-if="ended" class="space-y-6 py-6">
-        <div class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <div v-if="ended" class="space-y-6 py-4 sm:py-6">
+        <div class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
           <p class="label">{{ lesson.endedTitle }}</p>
           <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ lesson.endedBody }}</p>
-          <div class="flex flex-wrap items-center gap-3 pt-1">
-            <UiButtonLink v-if="sessionId" :to="`/reflect/${sessionId}`" variant="primary" size="lg">
+          <div class="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+            <UiButtonLink
+              v-if="sessionId"
+              :to="`/reflect/${sessionId}`"
+              variant="primary"
+              size="lg"
+              class="w-full sm:w-auto"
+            >
               {{ lesson.seeFeedback }}
             </UiButtonLink>
-            <UiButton variant="quiet" size="lg" @click="begin">{{ lesson.again }}</UiButton>
+            <UiButton variant="quiet" size="lg" class="w-full sm:w-auto" @click="begin">{{ lesson.again }}</UiButton>
           </div>
         </div>
 
@@ -216,7 +222,7 @@ const ended = computed(() => status.value === 'ended')
           <EmailVerificationGate context="voice" />
         </div>
 
-        <div v-else class="py-2">
+        <div v-else class="py-1 sm:py-2">
           <ConversationStage
             :state="orbState"
             :energy="energy"
@@ -230,12 +236,12 @@ const ended = computed(() => status.value === 'ended')
           />
         </div>
 
-        <div class="mt-10 space-y-3">
+        <div class="mt-6 space-y-2.5 sm:mt-10 sm:space-y-3">
           <p class="label">{{ lesson.topic }}</p>
-          <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ card.practicePrompt }}</p>
+          <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ card.practicePrompt }}</p>
         </div>
 
-        <div class="mt-7">
+        <div class="mt-5 sm:mt-7">
           <CheatSheetPanel :cheat-sheet="card.cheatSheet" />
         </div>
       </template>

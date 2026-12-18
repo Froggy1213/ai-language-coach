@@ -92,20 +92,20 @@ const prerequisiteLabel = computed(() => {
 
         <span
           v-if="card.needsPractice"
-          class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.08em] text-[var(--color-amber-bright)]"
+          class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.08em] text-[var(--color-amber-bright)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_58%,var(--ink))]"
         >
           {{ roadmap.needsPractice }}
         </span>
       </div>
 
       <h2
-        class="mt-1 text-[1.0625rem] leading-snug font-medium"
+        class="mt-1 break-words text-[1.0625rem] leading-snug font-medium"
         :class="card.status === 'locked' ? 'text-[var(--ink-muted)]' : 'text-[var(--ink)]'"
       >
         <NuxtLink
           v-if="card.status !== 'locked'"
           :to="`/lesson/${card.id}`"
-          class="transition-colors hover:text-[var(--accent)]"
+          class="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[var(--accent)] sm:min-h-0 sm:py-0"
         >
           {{ card.grammarPoint.title }}
         </NuxtLink>
@@ -116,27 +116,27 @@ const prerequisiteLabel = computed(() => {
 
       <p
         v-if="card.needsPractice"
-        class="mt-1 text-[0.8125rem] text-[var(--color-amber-bright)]"
+        class="mt-1 text-[0.8125rem] text-[var(--color-amber-bright)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_58%,var(--ink))]"
       >
         {{ roadmap.needsPracticeHint }}
       </p>
 
       <!-- The primary recommended lesson opens up with prompt + cheat sheet. -->
-      <div v-if="isRecommended && card.status !== 'locked'" class="mt-4 space-y-3">
-        <p class="rounded-xl bg-[var(--surface-sunken)] px-3.5 py-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+      <div v-if="isRecommended && card.status !== 'locked'" class="mt-3.5 space-y-3 sm:mt-4">
+        <p class="break-words rounded-xl bg-[var(--surface-sunken)] px-3.5 py-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
           {{ card.practicePrompt }}
         </p>
 
         <CheatSheetPanel v-if="card.cheatSheet" :cheat-sheet="card.cheatSheet" />
 
-        <UiButtonLink :to="`/lesson/${card.id}`" variant="primary">
+        <UiButtonLink :to="`/lesson/${card.id}`" variant="primary" class="w-full sm:w-auto">
           {{ card.status === 'completed' ? roadmap.revisitCard : roadmap.startCard }}
         </UiButtonLink>
       </div>
 
       <!-- Other unlocked (ready) lessons stay compact with a quick start link. -->
       <div v-else-if="card.status === 'ready'" class="mt-2.5 flex flex-wrap items-center gap-3">
-        <UiButtonLink :to="`/lesson/${card.id}`" variant="quiet" size="md">
+        <UiButtonLink :to="`/lesson/${card.id}`" variant="quiet" size="md" class="w-full sm:w-auto">
           {{ roadmap.startCard }}
         </UiButtonLink>
       </div>
@@ -144,19 +144,19 @@ const prerequisiteLabel = computed(() => {
       <!-- Completed lessons show completion status and a subtle revisit link. -->
       <div
         v-else-if="card.status === 'completed'"
-        class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]"
+        class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]"
       >
         <span class="text-[var(--ink-faint)]">{{ roadmap.completedHint }}</span>
         <NuxtLink
           :to="`/lesson/${card.id}`"
-          class="font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)]"
+          class="inline-flex min-h-11 items-center rounded-lg px-2 -mx-2 font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--accent)] sm:min-h-0 sm:px-0 sm:mx-0"
         >
           {{ roadmap.revisitCard }}
         </NuxtLink>
       </div>
 
       <!-- Locked lessons explain which prerequisite grammar points unlock them. -->
-      <p v-else class="mt-1.5 text-[0.8125rem] text-[var(--ink-faint)]">
+      <p v-else class="mt-1.5 break-words text-[0.8125rem] text-[var(--ink-faint)]">
         <template v-if="prerequisiteLabel">
           {{ roadmap.lockedNeeds }}{{ prerequisiteLabel }}
         </template>

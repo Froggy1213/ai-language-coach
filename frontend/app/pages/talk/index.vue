@@ -94,7 +94,7 @@ async function removeCustomScenario(code: string): Promise<void> {
       :message="graphQLErrorMessageFor(error, { fallback: talk.loadError })"
     >
       <template #actions>
-        <UiButton variant="ghost" size="sm" :loading="retrying" @click="retry">
+        <UiButton variant="ghost" size="sm" class="min-h-11 sm:min-h-9" :loading="retrying" @click="retry">
           {{ talk.retry }}
         </UiButton>
       </template>
@@ -110,12 +110,12 @@ async function removeCustomScenario(code: string): Promise<void> {
       >
         <div class="h-px w-full bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent opacity-60" />
 
-        <div class="flex items-start gap-4 p-6 sm:p-7">
+        <div class="flex items-start gap-4 p-5 sm:p-7">
           <div class="min-w-0 flex-1 space-y-2">
-            <h2 class="display text-[1.375rem] leading-snug tracking-[0.01em] sm:text-[1.5rem]">
+            <h2 class="display break-words text-[1.375rem] leading-snug tracking-[0.01em] sm:text-[1.5rem]">
               {{ talk.freeTalk }}
             </h2>
-            <p class="max-w-[46ch] text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+            <p class="max-w-[46ch] break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
               {{ talk.freeTalkBody }}
             </p>
           </div>
@@ -135,14 +135,14 @@ async function removeCustomScenario(code: string): Promise<void> {
           v-if="!builderOpen"
           type="button"
           data-testid="open-custom-scenario-builder"
-          class="group flex w-full items-start justify-between gap-4 rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--surface)] p-5 text-left transition-colors hover:border-[var(--accent)]"
+          class="group flex min-h-11 w-full items-start justify-between gap-4 rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--surface)] p-4 text-left transition-colors hover:border-[var(--accent)] sm:p-5"
           @click="builderOpen = true"
         >
           <div class="min-w-0 flex-1 space-y-1.5">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="label text-[var(--accent)]">+ {{ talk.custom.openBuilder }}</span>
             </div>
-            <p class="text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
+            <p class="break-words text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
               {{ talk.custom.openBuilderLead }}
             </p>
           </div>
@@ -169,11 +169,11 @@ async function removeCustomScenario(code: string): Promise<void> {
         <div
           v-for="scenario in customScenarios"
           :key="scenario.code"
-          class="group relative flex items-start gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--line-strong)]"
+          class="group relative flex flex-col gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--line-strong)] sm:flex-row sm:items-start sm:p-5"
         >
           <NuxtLink
             :to="`/talk/${scenario.code}`"
-            class="min-w-0 flex-1 space-y-2"
+            class="block min-w-0 flex-1 space-y-2"
           >
             <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span class="rounded-full border border-[var(--accent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.06em] text-[var(--accent)]">
@@ -181,16 +181,17 @@ async function removeCustomScenario(code: string): Promise<void> {
               </span>
               <p class="label">{{ scenario.level }} · {{ scenarioRegisterLabel(scenario.register) }}</p>
             </div>
-            <h2 class="text-[1.0625rem] leading-snug font-medium">{{ scenario.title }}</h2>
-            <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+            <h2 class="break-words text-[1.0625rem] leading-snug font-medium">{{ scenario.title }}</h2>
+            <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
               {{ scenario.summary }}
             </p>
           </NuxtLink>
 
-          <div class="flex shrink-0 items-center gap-2">
+          <div class="flex shrink-0 items-center justify-end gap-2 sm:justify-start">
             <UiButton
               variant="ghost"
               size="sm"
+              class="min-h-11 sm:min-h-9"
               :loading="deletingCode === scenario.code"
               :data-testid="`delete-custom-scenario-${scenario.code}`"
               @click="removeCustomScenario(scenario.code)"
@@ -209,15 +210,15 @@ async function removeCustomScenario(code: string): Promise<void> {
           v-for="scenario in catalogue"
           :key="scenario.code"
           :to="`/talk/${scenario.code}`"
-          class="group block rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--line-strong)]"
+          class="group block rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--line-strong)] sm:p-5"
         >
           <div class="flex items-start gap-4">
             <div class="min-w-0 flex-1 space-y-2">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <p class="label">{{ scenario.level }} · {{ scenarioRegisterLabel(scenario.register) }}</p>
               </div>
-              <h2 class="text-[1.0625rem] leading-snug font-medium">{{ scenario.title }}</h2>
-              <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+              <h2 class="break-words text-[1.0625rem] leading-snug font-medium">{{ scenario.title }}</h2>
+              <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
                 {{ scenario.summary }}
               </p>
             </div>

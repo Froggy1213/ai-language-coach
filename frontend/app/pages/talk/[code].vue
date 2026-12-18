@@ -188,29 +188,29 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
     <div v-else-if="queryError && !scenario" class="space-y-5 py-10">
       <UiNotice :message="graphQLErrorMessageFor(queryError, { fallback: talk.loadError })">
         <template #actions>
-          <UiButton variant="ghost" size="sm" :loading="retrying" @click="retry">
+          <UiButton variant="ghost" size="sm" class="min-h-11 sm:min-h-9" :loading="retrying" @click="retry">
             {{ talk.retry }}
           </UiButton>
         </template>
       </UiNotice>
 
-      <UiButtonLink to="/talk" variant="quiet" size="lg">{{ talk.picker }}</UiButtonLink>
+      <UiButtonLink to="/talk" variant="quiet" size="lg" class="w-full sm:w-auto">{{ talk.picker }}</UiButtonLink>
     </div>
 
     <div v-else-if="notFound" class="space-y-5 py-10">
       <PageHeader :title="talk.notFound" :lead="talk.notFoundBody" />
-      <UiButtonLink to="/talk" variant="primary" size="lg">{{ talk.picker }}</UiButtonLink>
+      <UiButtonLink to="/talk" variant="primary" size="lg" class="w-full sm:w-auto">{{ talk.picker }}</UiButtonLink>
     </div>
 
     <template v-else-if="scenario">
       <!-- Scene identity: role and goal first, because that is what the learner
            plays. The mode hint names the one behavioural difference from a
            lesson (no correction during the conversation). -->
-      <header class="mb-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+      <header class="mb-5 space-y-4 sm:mb-6 sm:space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <NuxtLink
             to="/talk"
-            class="inline-flex items-center gap-1.5 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)]"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 -ml-2 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)] sm:min-h-9 sm:px-0 sm:ml-0"
           >
             <span aria-hidden="true">←</span>
             {{ talk.picker }}
@@ -218,11 +218,12 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
 
           <div
             v-if="scenario.isCustom && status === 'idle' && !editingCustom"
-            class="flex items-center gap-2"
+            class="flex flex-wrap items-center gap-2"
           >
             <UiButton
               variant="quiet"
               size="sm"
+              class="min-h-11 sm:min-h-9"
               data-testid="edit-custom-scenario-button"
               @click="editingCustom = true"
             >
@@ -231,6 +232,7 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
             <UiButton
               variant="ghost"
               size="sm"
+              class="min-h-11 sm:min-h-9"
               :loading="deletingCustom"
               data-testid="delete-custom-scenario-button"
               @click="removeCustom"
@@ -267,28 +269,28 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
               </span>
             </div>
 
-            <h1 class="display text-[1.5rem] leading-snug tracking-[0.01em] sm:text-[1.75rem]">
+            <h1 class="display break-words text-[1.5rem] leading-snug tracking-[0.01em] sm:text-[1.75rem]">
               {{ scenario.title }}
             </h1>
-            <p class="max-w-[46ch] text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
+            <p class="max-w-[46ch] break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">
               {{ scenario.summary }}
             </p>
           </div>
 
-          <dl class="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:grid-cols-2">
-            <div class="space-y-1 sm:col-span-2">
+          <dl class="grid gap-3.5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:grid-cols-2 sm:gap-4">
+            <div class="min-w-0 space-y-1 sm:col-span-2">
               <dt class="label">{{ talk.setting }}</dt>
-              <dd class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.setting }}</dd>
+              <dd class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.setting }}</dd>
             </div>
 
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1">
               <dt class="label">{{ talk.yourRole }}</dt>
-              <dd class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.learnerRole }}</dd>
+              <dd class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.learnerRole }}</dd>
             </div>
 
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1">
               <dt class="label">{{ talk.yourGoal }}</dt>
-              <dd class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.learnerGoal }}</dd>
+              <dd class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ scenario.learnerGoal }}</dd>
             </div>
           </dl>
 
@@ -299,14 +301,20 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
       <!-- Once the session ends the stage is replaced by the outcome: leaving a
            dead orb on screen would invite a tap that does nothing. -->
       <div v-if="ended" class="space-y-6">
-        <div class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+        <div class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
           <p class="label">{{ lesson.endedTitle }}</p>
           <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ lesson.endedBody }}</p>
-          <div class="flex flex-wrap items-center gap-3 pt-1">
-            <UiButtonLink v-if="sessionId" :to="`/reflect/${sessionId}`" variant="primary" size="lg">
+          <div class="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+            <UiButtonLink
+              v-if="sessionId"
+              :to="`/reflect/${sessionId}`"
+              variant="primary"
+              size="lg"
+              class="w-full sm:w-auto"
+            >
               {{ lesson.seeFeedback }}
             </UiButtonLink>
-            <UiButton variant="quiet" size="lg" @click="begin">{{ lesson.again }}</UiButton>
+            <UiButton variant="quiet" size="lg" class="w-full sm:w-auto" @click="begin">{{ lesson.again }}</UiButton>
           </div>
         </div>
 
@@ -318,7 +326,7 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
           <EmailVerificationGate context="voice" />
         </div>
 
-        <div v-else class="py-2">
+        <div v-else class="py-1 sm:py-2">
           <ConversationStage
             :state="orbState"
             :energy="energy"
@@ -332,7 +340,7 @@ const notFound = computed(() => !fetching.value && !queryError.value && !scenari
           />
         </div>
 
-        <div class="mt-10">
+        <div class="mt-6 sm:mt-10">
           <UsefulPhrasesPanel :phrases="scenario.usefulPhrases" open />
         </div>
       </template>

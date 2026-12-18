@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { roadmap } from '~/constants/strings'
 import {
   buildGraph,
@@ -28,11 +28,24 @@ const emit = defineEmits<{
 
 const activeCode = ref<string | null>(null)
 const focusMode = ref(false)
+const graphScrollRef = ref<HTMLElement | null>(null)
+const calloutRef = ref<HTMLElement | null>(null)
 
 onMounted(() => {
   if (typeof window !== 'undefined' && window.innerWidth < 768) {
     focusMode.value = true
   }
+
+  void nextTick(() => {
+    const scroller = graphScrollRef.value
+    const target = defaultInspectedNode.value
+    if (!scroller || !target || scroller.scrollWidth <= scroller.clientWidth) {
+      return
+    }
+    const ratio = target.x / graph.value.width
+    const centered = ratio * scroller.scrollWidth - scroller.clientWidth / 2
+    scroller.scrollLeft = Math.max(0, Math.min(scroller.scrollWidth - scroller.clientWidth, centered))
+  })
 })
 
 const graph = computed(() =>
@@ -234,6 +247,12 @@ function activateNode(node: GraphNode): void {
   emit('select', node)
 
   if (node.status === 'locked') {
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && calloutRef.value) {
+      const rect = calloutRef.value.getBoundingClientRect()
+      if (rect.top < 12 || rect.bottom > window.innerHeight - 80) {
+        calloutRef.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }
+    }
     return
   }
 
@@ -257,16 +276,16 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
 </script>
 
 <template>
-  <div class="space-y-4" data-testid="roadmap-graph">
+  <div class="min-w-0 w-full space-y-4" data-testid="roadmap-graph">
     <!-- Top bar: hint, legend, and focus-mode toggle -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <p class="text-[0.8125rem] text-[var(--ink-muted)]">
         {{ roadmap.graphHint }}
       </p>
 
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
         <!-- Compact state legend -->
-        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[0.75rem] text-[var(--ink-muted)]">
+        <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[0.75rem] text-[var(--ink-muted)]">
           <span class="inline-flex items-center gap-1.5">
             <span class="size-2.5 rounded-full bg-[var(--accent)] shadow-[0_0_0_3px_var(--accent-dim)]" />
             {{ roadmap.current }}
@@ -287,7 +306,7 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
 
         <button
           type="button"
-          class="rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1 text-[0.75rem] font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)]"
+          class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-2 text-[0.75rem] font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)] sm:min-h-9 sm:px-3 sm:py-1"
           :aria-pressed="focusMode"
           data-testid="roadmap-focus-toggle"
           @click="focusMode = !focusMode"
@@ -300,10 +319,11 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
     <!-- Active / inspected node callout (shows prerequisite requirements for locked nodes or quick context) -->
     <div
       v-if="defaultInspectedNode"
-      class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 transition-colors"
+      ref="calloutRef"
+      class="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 transition-colors sm:px-4 sm:py-3"
       data-testid="roadmap-graph-callout"
     >
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="tnum label">
@@ -325,26 +345,26 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
 
             <span
               v-if="defaultInspectedNode.needsPractice"
-              class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.06em] text-[var(--color-amber-bright)]"
+              class="rounded-full bg-[color-mix(in_oklab,var(--color-amber-bright)_18%,transparent)] px-2 py-0.5 text-[0.6875rem] font-semibold tracking-[0.06em] text-[var(--color-amber-bright)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_58%,var(--ink))]"
             >
               {{ roadmap.needsPractice }}
             </span>
           </div>
 
-          <p class="text-[0.9375rem] font-medium text-[var(--ink)]">
+          <p class="break-words text-[0.9375rem] font-medium text-[var(--ink)]">
             {{ defaultInspectedNode.title }}
           </p>
 
           <p
             v-if="defaultInspectedNode.needsPractice"
-            class="text-[0.8125rem] text-[var(--color-amber-bright)]"
+            class="text-[0.8125rem] text-[var(--color-amber-bright)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_58%,var(--ink))]"
           >
             {{ roadmap.needsPracticeHint }}
           </p>
 
           <p
             v-if="defaultInspectedNode.status === 'locked'"
-            class="text-[0.8125rem] text-[var(--ink-muted)]"
+            class="break-words text-[0.8125rem] text-[var(--ink-muted)]"
           >
             <template v-if="defaultInspectedNode.prerequisites.length > 0">
               <span class="text-[var(--ink-faint)]">{{ roadmap.lockedNeeds }}</span>
@@ -356,7 +376,7 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
           </p>
           <p
             v-else
-            class="line-clamp-2 text-[0.8125rem] text-[var(--ink-muted)]"
+            class="line-clamp-2 break-words text-[0.8125rem] text-[var(--ink-muted)]"
           >
             {{ defaultInspectedNode.practicePrompt }}
           </p>
@@ -367,6 +387,7 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
           :to="`/lesson/${defaultInspectedNode.id}`"
           :variant="defaultInspectedNode.recommended ? 'primary' : 'quiet'"
           size="md"
+          class="w-full shrink-0 sm:w-auto"
         >
           {{ defaultInspectedNode.status === 'completed' ? roadmap.revisitCard : roadmap.startCard }}
         </UiButtonLink>
@@ -374,16 +395,22 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
     </div>
 
     <!-- Responsive SVG Graph Canvas -->
-    <div class="overflow-x-auto rounded-3xl border border-[var(--line)] bg-[var(--surface-sunken)] p-2 sm:p-4">
+    <div
+      ref="graphScrollRef"
+      role="region"
+      tabindex="0"
+      :aria-label="roadmap.title"
+      class="overflow-x-auto overscroll-x-contain rounded-3xl border border-[var(--line)] bg-[var(--surface-sunken)] p-2 touch-pan-x touch-pan-y focus-visible:outline-2 focus-visible:outline-[var(--accent)] sm:p-4"
+    >
       <svg
         :viewBox="`0 0 ${graph.width} ${graph.height}`"
-        class="mx-auto block h-auto w-full min-w-[640px] select-none"
+        class="mx-auto block h-auto w-full min-w-[720px] select-none"
         role="group"
         :aria-label="roadmap.title"
         @mouseleave="activeCode = null"
       >
         <!-- CEFR Horizontal Bands -->
-        <g class="roadmap-bands">
+        <g class="roadmap-bands" pointer-events="none">
           <g
             v-for="band in graph.bands"
             :key="band.level"
@@ -426,7 +453,7 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
         </g>
 
         <!-- Prerequisite Bezier Edges -->
-        <g class="roadmap-edges" fill="none">
+        <g class="roadmap-edges" fill="none" pointer-events="none">
           <path
             v-for="edge in graph.edges"
             :key="edge.id"
@@ -476,6 +503,12 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
             @click="activateNode(node)"
             @keydown="onNodeKeydown($event, node)"
           >
+            <!-- Expanded transparent touch target (>= 44x44 CSS px on mobile) -->
+            <circle
+              :r="34"
+              fill="transparent"
+            />
+
             <!-- Outer halo for the primary recommended card or active focus -->
             <circle
               v-if="node.recommended || activeCode === node.code"
@@ -563,14 +596,14 @@ function onNodeKeydown(event: KeyboardEvent, node: GraphNode): void {
             <!-- Node label (1-2 lines below circle) -->
             <text
               text-anchor="middle"
-              class="text-[11px] font-medium"
+              class="text-[12px] font-medium"
               :fill="node.status === 'locked' ? 'var(--ink-faint)' : 'var(--ink)'"
             >
               <tspan
                 v-for="(line, lineIdx) in splitTitleLines(node.title)"
                 :key="lineIdx"
                 x="0"
-                :y="graph.nodeRadius + 16 + lineIdx * 13"
+                :y="graph.nodeRadius + 16 + lineIdx * 14"
               >
                 {{ line }}
               </tspan>

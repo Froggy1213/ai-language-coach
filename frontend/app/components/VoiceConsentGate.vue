@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { voiceConsent as copy } from '~/constants/strings'
 
 /**
  * The explicit consent dialog before the first voice session.
  *
- * It is a real dialog rather than a checkbox folded into the start button: the
- * learner is agreeing to have their speech processed, and that decision needs
- * its own moment. Confirming calls the mutation; the parent starts the session
- * only after `confirmed`.
+ * Uses the native `<dialog>` top layer (`showModal()`) for focus trapping,
+ * inert background, Escape / mobile back-gesture dismissal, and scroll
+ * containment without mutating root overflow.
  */
 const emit = defineEmits<{ confirmed: []; cancelled: [] }>()
 
 const { submitting, error, giveConsent } = useVoiceConsent()
 const accepted = ref(false)
+const dialogEl = ref<HTMLDialogElement | null>(null)
+
+let cleanupBackdropFallback: (() => void) | undefined
 
 async function handleConfirm(): Promise<void> {
   if (!accepted.value) {
@@ -25,76 +27,133 @@ async function handleConfirm(): Promise<void> {
   }
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && !submitting.value) {
+function handleCancel(): void {
+  if (!submitting.value) {
+    emit('cancelled')
+  }
+}
+
+function handleClose(): void {
+  if (!submitting.value) {
     emit('cancelled')
   }
 }
 
 onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
+  const dialog = dialogEl.value
+  if (!dialog) {
+    return
+  }
+
+  if (!dialog.open) {
+    dialog.showModal()
+  }
+
+  // Fallback for browsers without native `closedby="any"` (e.g. Safari).
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (event: PointerEvent): boolean => {
+      const rect = dialog.getBoundingClientRect()
+      return (
+        event.clientX < rect.left
+        || event.clientX > rect.right
+        || event.clientY < rect.top
+        || event.clientY > rect.bottom
+      )
+    }
+
+    let pressedOutside = false
+    const onPointerDown = (event: PointerEvent): void => {
+      pressedOutside = isOutside(event)
+    }
+    const onPointerUp = (event: PointerEvent): void => {
+      if (pressedOutside && isOutside(event) && !submitting.value) {
+        emit('cancelled')
+      }
+      pressedOutside = false
+    }
+
+    dialog.addEventListener('pointerdown', onPointerDown)
+    dialog.addEventListener('pointerup', onPointerUp)
+    cleanupBackdropFallback = () => {
+      dialog.removeEventListener('pointerdown', onPointerDown)
+      dialog.removeEventListener('pointerup', onPointerUp)
+    }
+  }
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
+  cleanupBackdropFallback?.()
+  if (dialogEl.value?.open) {
+    dialogEl.value.close()
+  }
 })
 </script>
 
 <template>
-  <Teleport to="body">
-    <div
-      class="fixed inset-0 z-[60] flex items-end justify-center bg-[color-mix(in_oklab,var(--canvas)_30%,black)] p-4 backdrop-blur-sm sm:items-center"
-      role="presentation"
-      @click.self="emit('cancelled')"
-    >
-      <div
-        class="w-full max-w-md space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--canvas)] p-6 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="voice-consent-title"
-      >
-        <h2 id="voice-consent-title" class="display text-[1.25rem] leading-snug">
-          {{ copy.title }}
-        </h2>
+  <dialog
+    ref="dialogEl"
+    closedby="any"
+    aria-labelledby="voice-consent-title"
+    class="voice-consent-dialog m-auto mt-auto mb-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-[var(--line)] bg-[var(--canvas)] p-5 text-[var(--ink)] shadow-2xl sm:my-auto sm:p-6"
+    @cancel.prevent="handleCancel"
+    @close="handleClose"
+  >
+    <div class="space-y-5">
+      <h2 id="voice-consent-title" class="display text-[1.25rem] leading-snug">
+        {{ copy.title }}
+      </h2>
 
-        <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.intro }}</p>
+      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.intro }}</p>
 
-        <ul class="space-y-2.5">
-          <li
-            v-for="point in copy.points"
-            :key="point"
-            class="flex gap-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
-          >
-            <span class="mt-2.5 size-1 shrink-0 rounded-full bg-[var(--ink-faint)]" aria-hidden="true" />
-            {{ point }}
-          </li>
-        </ul>
+      <ul class="space-y-2.5">
+        <li
+          v-for="point in copy.points"
+          :key="point"
+          class="flex gap-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
+        >
+          <span class="mt-2.5 size-1 shrink-0 rounded-full bg-[var(--ink-faint)]" aria-hidden="true" />
+          <span>{{ point }}</span>
+        </li>
+      </ul>
 
-        <label class="flex cursor-pointer items-start gap-3 text-[0.9375rem] leading-[1.7]">
-          <input
-            v-model="accepted"
-            type="checkbox"
-            class="mt-1 size-4 shrink-0 accent-[var(--accent)]"
-          >
-          <span>{{ copy.label }}</span>
-        </label>
+      <label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl py-1.5 text-[0.9375rem] leading-[1.7]">
+        <input
+          v-model="accepted"
+          type="checkbox"
+          class="size-5 shrink-0 accent-[var(--accent)]"
+        >
+        <span>{{ copy.label }}</span>
+      </label>
 
-        <UiNotice v-if="error" :message="error" />
+      <UiNotice v-if="error" :message="error" />
 
-        <div class="flex justify-end gap-2">
-          <UiButton variant="ghost" @click="emit('cancelled')">
-            {{ copy.cancel }}
-          </UiButton>
-          <UiButton
-            variant="primary"
-            :disabled="!accepted"
-            :loading="submitting"
-            @click="handleConfirm"
-          >
-            {{ copy.cta }}
-          </UiButton>
-        </div>
+      <div class="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+        <UiButton variant="ghost" class="w-full sm:w-auto" @click="handleCancel">
+          {{ copy.cancel }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          :disabled="!accepted"
+          :loading="submitting"
+          class="w-full sm:w-auto"
+          @click="handleConfirm"
+        >
+          {{ copy.cta }}
+        </UiButton>
       </div>
     </div>
-  </Teleport>
+  </dialog>
 </template>
+
+<style scoped>
+.voice-consent-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.voice-consent-dialog::backdrop {
+  background: oklch(0.12 0.012 265 / 0.65);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+</style>

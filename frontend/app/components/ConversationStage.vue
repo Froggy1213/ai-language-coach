@@ -82,12 +82,12 @@ function onOrbActivate(): void {
 </script>
 
 <template>
-  <div class="flex flex-col items-center">
+  <div class="flex w-full min-w-0 flex-col items-center">
     <!-- The orb. `button` semantics because it is tappable, with the canvas
          itself hidden from assistive tech. -->
     <button
       type="button"
-      class="group relative aspect-square w-[min(64vw,17rem)] max-w-full cursor-pointer rounded-full transition-transform duration-500 active:scale-[0.99] disabled:cursor-default disabled:active:scale-100"
+      class="group relative aspect-square w-[clamp(10.5rem,min(58vw,32dvh),17rem)] max-w-full cursor-pointer rounded-full transition-transform duration-500 active:scale-[0.99] disabled:cursor-default disabled:active:scale-100"
       :disabled="busy"
       :aria-label="controlLabel"
       @click="onOrbActivate"
@@ -102,14 +102,14 @@ function onOrbActivate(): void {
       />
     </button>
 
-    <div class="mt-9 flex min-h-[3.5rem] flex-col items-center gap-1.5 text-center">
+    <div class="mt-5 flex min-h-[3.25rem] flex-col items-center gap-1.5 px-2 text-center sm:mt-9 sm:min-h-[3.5rem]">
       <p
         class="text-[1.0625rem] font-medium tracking-[0.02em] transition-colors"
         :class="state === 'error' ? 'text-[var(--color-clay-400)]' : 'text-[var(--ink)]'"
       >
         {{ copy.label }}
       </p>
-      <p class="max-w-[34ch] text-[0.875rem] leading-relaxed text-[var(--ink-faint)]">
+      <p class="max-w-[34ch] break-words text-[0.875rem] leading-relaxed text-[var(--ink-faint)]">
         {{ copy.hint }}
       </p>
     </div>
@@ -118,7 +118,7 @@ function onOrbActivate(): void {
          state label above it. -->
     <div
       v-if="sessionLive || elapsedSeconds > 0"
-      class="tnum mt-1 flex items-center gap-3 text-[0.8125rem] text-[var(--ink-faint)]"
+      class="tnum mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[0.8125rem] text-[var(--ink-faint)]"
     >
       <span v-if="sessionLive" class="flex items-center gap-1.5">
         <span class="size-1.5 rounded-full bg-[var(--color-sage-400)]" />
@@ -127,11 +127,11 @@ function onOrbActivate(): void {
       <span v-if="connectionNote" class="text-[var(--ink-faint)]">{{ connectionNote }}</span>
     </div>
 
-    <UiNotice v-if="error" tone="warn" class="mt-5 w-full max-w-sm text-left text-[0.875rem]">
+    <UiNotice v-if="error" tone="warn" class="mt-4 w-full max-w-sm text-left text-[0.875rem] sm:mt-5">
       {{ error }}
     </UiNotice>
 
-    <div class="mt-8 flex w-full max-w-sm flex-col items-center gap-3">
+    <div class="mt-5 flex w-full max-w-sm flex-col items-center gap-3 sm:mt-8">
       <UiButton
         :variant="sessionLive ? 'danger' : 'primary'"
         size="lg"

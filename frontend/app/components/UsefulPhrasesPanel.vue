@@ -55,7 +55,7 @@ const items = computed(() => props.phrases.filter(Boolean))
       <li
         v-for="phrase in items"
         :key="phrase"
-        class="border-l border-[color-mix(in_oklab,var(--accent)_45%,transparent)] pl-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
+        class="break-words border-l border-[color-mix(in_oklab,var(--accent)_45%,transparent)] pl-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
       >
         {{ phrase }}
       </li>
