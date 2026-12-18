@@ -5,11 +5,11 @@ application is identical either way.
 
 | Path | Use it when | Entry point |
 |---|---|---|
-| **Single Docker host** | a VPS, a home server, a staging box — one machine, Docker only | [`docker-compose.prod.yml`](../docker-compose.prod.yml) |
-| **AWS ECS Fargate** | production with a managed database, ALB and autoscaling | [`infra/README.md`](../infra/README.md), [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
+| **Single Docker host (EC2 production)** | one EC2 / Docker host running the full Compose stack with co-hosted LiveKit and automated GitHub Actions OIDC + SSM CD | [`docker-compose.prod.yml`](../docker-compose.prod.yml), [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
+| **AWS ECS Fargate (optional IaC)** | future multi-node deployment with RDS, ElastiCache, ALB, and standalone LiveKit | [`infra/README.md`](../infra/README.md) |
 
-Everything below in sections 1–9 is the single-host path. Section 10 covers the
-AWS path and what it needs that this one does not.
+Everything below in sections 1–9 is the single-host path. Section 10 covers
+automated CI/CD to EC2 via GitHub OIDC + AWS SSM (and the optional ECS IaC).
 
 ---
 
@@ -49,9 +49,9 @@ during one.
   development server and has no TURN.
 - **Provider keys** for Deepgram (speech-to-text & TTS), **Groq** (`GROQ_API_KEY`, primary dialogue LLM with `LLM_PROVIDER=groq`), **OpenRouter** (`OPENROUTER_API_KEY`, async CEFR assessment, mistake analysis, goal review, and scenario drafting — or override back to direct DeepSeek via `*_PROVIDER=deepseek` and `DEEPSEEK_API_KEY`), and **Resend** (`RESEND_API_KEY`, verification & password-reset email).
 
-If you run `livekit` on the same EC2 host as the rest of the stack (single-host MVP without Terraform):
-- Open EC2 Security Group ports: `80/tcp`, `443/tcp` (Caddy TLS/ACME), `7881/tcp` (WebRTC ICE/TCP), `7882/udp` (WebRTC muxed UDP; plus `50000-50200/udp` if configured), and `22/tcp` restricted to your IP.
-- Point two DNS A records (`APP_DOMAIN` and `LIVEKIT_DOMAIN`) to the EC2 public IP, uncomment the `{$LIVEKIT_DOMAIN}` block in `docker/Caddyfile`, and set `LIVEKIT_NODE_IP` to the EC2 public IP.
+If you run `livekit` on the same EC2 host as the rest of the stack (single-host production without Terraform):
+- Open EC2 Security Group ports: `80/tcp`, `443/tcp+udp` (Caddy TLS/ACME), `7881/tcp` (WebRTC ICE/TCP), and `7882/udp` (WebRTC muxed UDP).
+- Point two DNS A records (`APP_DOMAIN` and `LIVEKIT_DOMAIN`) to the EC2 public IP and set `LIVEKIT_URL=wss://$LIVEKIT_DOMAIN` and `LIVEKIT_PUBLIC_URL=wss://$LIVEKIT_DOMAIN` (`docker/Caddyfile` already enables the `{$LIVEKIT_DOMAIN}` block; comment it out only if deploying with an external LiveKit node and leaving `LIVEKIT_DOMAIN` empty).
 
 ## 3. Configuration
 
@@ -131,16 +131,19 @@ curl -fsS -o /dev/null -w '%{http_code}\n' \
   -H 'Content-Type: application/json' \
   -d '{"query":"{ __typename }"}'                       # GraphQL over the proxy
 
-# The whole checklist, including the LiveKit node and the webhook signature check.
+# The whole checklist, including GraphQL, LiveKit signaling, and webhook signature check.
+# Pass --skip-turn when LiveKit is co-hosted on the same EC2 instance (no TURN/TLS :5349).
 ./scripts/smoke-test.sh --app-url https://coach.example.com \
-                        --livekit livekit.example.com
+                        --livekit livekit.example.com \
+                        --skip-turn
 
 # Container roles: every service should be "running" or "healthy".
-# The --env-file is not optional here — Compose interpolates `${VAR:?}` for every
-# subcommand, not just `up`, so without it this fails with 16 "required variable
-# is missing" errors rather than listing anything.
+# The --env-file and --profile full flags are not optional here — Compose
+# interpolates `${VAR:?}` for every subcommand and `voice-agent` depends on `api`
+# (defined in profile `full`).
 docker compose --env-file .env.production \
-  -f docker-compose.yml -f docker-compose.prod.yml ps
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile full ps
 ```
 
 Only ports 80 and 443 are public. The API (`127.0.0.1:8000`), the SPA
@@ -174,8 +177,10 @@ curl -sk --http1.1 -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 
 ## 6. Upgrades
 
-The images bake the application code in — there are no bind mounts — so a deploy
-is always "rebuild, then recreate":
+Automated upgrades run via [`.github/workflows/cd.yml`](../.github/workflows/cd.yml)
+and [`scripts/deploy-ec2.sh`](../scripts/deploy-ec2.sh) on every green CI run on
+`main` (see Section 10). The images bake the application code in — there are no
+bind mounts — so a manual deploy is always "rebuild, migrate, then recreate":
 
 ```bash
 git pull
@@ -184,11 +189,15 @@ docker compose --env-file .env.production \
   --profile full build api web voice-agent
 docker compose --env-file .env.production \
   -f docker-compose.yml -f docker-compose.prod.yml \
-  run --rm api php artisan migrate --force
+  run --rm --no-deps api php artisan migrate --force
+docker compose --env-file .env.production \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  run --rm --no-deps api php artisan db:seed --class=GrammarPointSeeder --force
 docker compose --env-file .env.production \
   -f docker-compose.yml -f docker-compose.prod.yml \
   --profile full up -d \
-  api horizon reverb scheduler web proxy
+  mysql redis api horizon reverb scheduler web proxy livekit voice-agent
+docker image prune -f
 ```
 
 Horizon, Reverb and the scheduler pick up new code only when their container is
@@ -234,23 +243,52 @@ on the machine it backs up is not a backup.
 | Subscriptions never arrive | `reverb` is down, or `/app/*` is not routed to it. The browser console shows the failed WebSocket. |
 | Retention purges never run | The `scheduler` service is not in the `up` list. |
 
-## 10. The AWS path
+## 10. Automated CI/CD (EC2 via GitHub OIDC + AWS SSM)
 
-`infra/terraform` provisions the same topology on managed services (ALB, ECS
-Fargate, RDS MySQL, ElastiCache Redis, S3, Secrets Manager); `infra/README.md` is
-the runbook. `.github/workflows/cd.yml` builds the three images, pushes them to
-ECR, runs migrations as a one-off task and rolls the services — but only once the
-repository variable `AWS_DEPLOY_ENABLED` is `true` and `AWS_ROLE_TO_ASSUME` is
-set, because the account does not exist yet. Until then a push to `main` reports
-"deployment skipped" and exits green.
+Production deploys automatically to the single EC2 host (`/opt/kirie` on
+`kirie-prod-ec2`) without long-lived AWS keys or open SSH ports:
 
-Two things that path still needs before it is a real deployment:
+1. **CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).** Runs on
+   pushes to `main` and pull requests: Laravel MySQL/Redis test suite + Pint,
+   Nuxt GraphQL codegen diff + typecheck + production build, Python agent
+   `unittest` + `pytest`, and [`scripts/verify-images.sh`](../scripts/verify-images.sh).
+   `composer audit --locked` and `npm audit --omit=dev` run with
+   `continue-on-error: true` so dependency advisories stay visible in CI logs
+   without blocking `CD` when lockfiles are pinned.
+2. **CD trigger ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)).**
+   Triggers automatically on `workflow_run` when `CI` completes with
+   `conclusion == 'success'` on `main` (`push` in the same repo), or manually
+   via `workflow_dispatch` (accepting an optional `ref` input defaulting to
+   `main`). Concurrency group `cd-production` (`cancel-in-progress: false`)
+   serializes deployments.
+3. **OIDC + least-privilege IAM.** When `vars.AWS_DEPLOY_ENABLED == 'true'` and
+   `secrets.AWS_ROLE_TO_ASSUME` is set, the `deploy` job requests a GitHub OIDC
+   token (`id-token: write`, no `environment:` block so auto-deploy has no
+   approval gate) and assumes `kirie-github-actions-ec2-cd`. Its trust policy
+   requires `aud == sts.amazonaws.com` and
+   `sub == repo:Froggy1213/ai-language-coach:ref:refs/heads/main`. Its inline
+   policy `kirie-ec2-ssm-deploy` permits only `ssm:SendCommand` (scoped to
+   `i-012504df015e69d4a` and `AWS-RunShellScript`), `ssm:GetCommandInvocation`,
+   `ssm:ListCommandInvocations`, and `ec2:DescribeInstances`.
+4. **Remote EC2 deploy ([`scripts/deploy-ec2.sh`](../scripts/deploy-ec2.sh)).**
+   Verifies EC2 is `running`, dispatches an `AWS-RunShellScript` command to
+   `/opt/kirie`, fetches and checks out `TARGET_SHA` detached without touching
+   `.env.production` (while verifying `docker/Caddyfile` preserves
+   `{$LIVEKIT_DOMAIN}`), builds `api`, `web`, and `voice-agent`, runs
+   `php artisan migrate --force` and `db:seed --class=GrammarPointSeeder --force`,
+   recreates all 10 serving containers, waits for every healthcheck, reloads
+   Caddy, and prunes dangling images (`docker image prune -f` — volumes are
+   never pruned).
+5. **Post-deploy smoke check ([`scripts/smoke-test.sh`](../scripts/smoke-test.sh)).**
+   Verifies `GET /up`, `POST /graphql` (`{ __typename }`), `GET /`,
+   `https://$LIVEKIT_HOST/`, and unsigned webhook rejection (`401`) with
+   `--skip-turn`.
 
-- **A scheduler.** ECS runs services, not cron. The two retention purges in
-  `routes/console.php` need an EventBridge Scheduler rule invoking
-  `php artisan schedule:run` (or a `scheduler` ECS service running
-  `schedule:work`, as the Compose overlay does).
-- **The secrets themselves.** `infra/terraform/secrets.tf` creates the entries;
-  their values are filled in by hand, and `ProductionSanityCheck` refuses to boot
-  on the committed development defaults, so an empty secret is a crash on start
-  rather than an insecure deployment.
+### Repository configuration
+
+- **Secret:** `AWS_ROLE_TO_ASSUME` — ARN of `kirie-github-actions-ec2-cd`
+- **Variables:** `AWS_DEPLOY_ENABLED=true`, `AWS_REGION=ap-northeast-1`,
+  `EC2_INSTANCE_ID=i-012504df015e69d4a`, `APP_DOMAIN=kirieai.xyz`,
+  `LIVEKIT_HOST=livekit.kirieai.xyz`
+
+The legacy/optional multi-node ECS Fargate IaC remains under [`infra/`](../infra/README.md).

@@ -79,14 +79,15 @@
 # }
 
 # ------------------------------------------------------------------------------
-# Co-hosted LiveKit signaling (optional, for single-EC2 deploys without Terraform).
+# Co-hosted LiveKit signaling (single-EC2 deployment without Terraform).
 #
 # Point a second DNS record (LIVEKIT_DOMAIN, e.g. livekit.example.com) at this
-# EC2 host, set LIVEKIT_NODE_IP to the instance's public IP, set
-# LIVEKIT_URL=wss://livekit.example.com and LIVEKIT_PUBLIC_URL=wss://livekit.example.com,
-# open 7881/tcp and 7882/udp (plus 50000-50200/udp if enabled) in the EC2
-# Security Group, start the `livekit` service alongside `proxy`, and uncomment:
+# EC2 host, set LIVEKIT_URL=wss://livekit.example.com and
+# LIVEKIT_PUBLIC_URL=wss://livekit.example.com, open 7881/tcp and 7882/udp in
+# the EC2 Security Group, and run `livekit` on the host network alongside `proxy`.
+# Comment out this block only if deploying with an external LiveKit node and
+# leaving LIVEKIT_DOMAIN empty.
 # ------------------------------------------------------------------------------
-# {$LIVEKIT_DOMAIN} {
-# 	reverse_proxy host.docker.internal:7880
-# }
+{$LIVEKIT_DOMAIN} {
+	reverse_proxy host.docker.internal:7880
+}
