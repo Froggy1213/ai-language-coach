@@ -95,7 +95,7 @@ const playgroundEnergy = ref(0.72)
     >
       <!-- Ambient background depth rings (Parallax Layer 1) -->
       <div
-        class="parallax-layer layer-1 pointer-events-none absolute inset-0 flex items-center justify-center"
+        class="parallax-layer layer-1 pointer-events-none absolute inset-0 hidden items-center justify-center lg:flex"
         aria-hidden="true"
       >
         <div class="size-[min(72vw,62dvh,32rem)] rounded-full border border-[var(--line)] opacity-45" />
@@ -157,6 +157,19 @@ const playgroundEnergy = ref(0.72)
         <!-- Floating Live Preview Portal (Parallax Layer 3) -->
         <div class="parallax-layer layer-3 relative mx-auto flex w-full max-w-lg flex-col items-center py-4">
           <div class="relative aspect-square w-[min(78vw,24rem)]">
+            <!-- Mobile ambient depth rings anchored directly to the orb so they stay concentric when stacked -->
+            <div
+              class="pointer-events-none absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center lg:hidden"
+              aria-hidden="true"
+            >
+              <div class="size-[min(94vw,29rem)] rounded-full border border-[var(--line)] opacity-45" />
+              <div class="absolute size-[min(76vw,23.5rem)] rounded-full border border-[color-mix(in_oklab,var(--accent)_18%,transparent)]" />
+              <div
+                class="absolute size-[min(68vw,21rem)] rounded-full opacity-35 blur-3xl"
+                style="background: radial-gradient(circle, var(--accent) 0%, transparent 72%)"
+              />
+            </div>
+
             <!-- Subtle circular halo frame set well inside the canvas so the orb's light radiates freely -->
             <div
               class="pointer-events-none absolute inset-[10%] rounded-full border border-[var(--line)] bg-[color-mix(in_oklab,var(--surface-sunken)_68%,transparent)] shadow-2xl backdrop-blur-xl"
@@ -261,13 +274,13 @@ const playgroundEnergy = ref(0.72)
           <!-- Right column: The Animated Scrollytelling Stage (#animated) -->
           <div
             id="animated"
-            class="relative grid min-h-[16.5rem] w-full min-w-0 items-center justify-items-center sm:min-h-[21rem] lg:min-h-[27rem]"
+            class="relative grid min-h-[18.5rem] w-full min-w-0 items-center justify-items-center sm:min-h-[22.5rem] lg:min-h-[27rem]"
           >
             <!-- Persistent Live Orb Backplane: anchored at center and choreographed purely via transform + opacity so it never snaps or clips -->
             <div
               class="pointer-events-none absolute top-1/2 left-1/2 z-0 size-36 transition-[transform,opacity] duration-700 ease-out sm:size-52 lg:size-60"
               :class="[
-                activeChapterIndex === 0 ? '-translate-x-1/2 -translate-y-[66%] scale-100 opacity-100' : '',
+                activeChapterIndex === 0 ? '-translate-x-1/2 -translate-y-[96%] scale-100 opacity-100 sm:-translate-y-[82%] lg:-translate-y-[66%]' : '',
                 activeChapterIndex === 1 ? '-translate-x-[6%] -translate-y-[64%] scale-75 opacity-55' : '',
                 activeChapterIndex === 2 ? '-translate-x-[4%] -translate-y-[14%] scale-70 opacity-40' : '',
                 activeChapterIndex === 3 ? '-translate-x-1/2 -translate-y-[70%] scale-80 opacity-70' : '',
@@ -288,7 +301,7 @@ const playgroundEnergy = ref(0.72)
                   <p class="label text-[var(--accent)]">VOICE-FIRST ARCHITECTURE</p>
                   <p class="mt-1 text-[0.9375rem] font-medium sm:text-[1rem]">{{ landing.stage.prologueHeading }}</p>
                 </div>
-                <span class="tnum shrink-0 rounded-full bg-[var(--accent-dim)] px-2.5 py-1 font-mono text-[0.6875rem] text-[var(--accent)] sm:px-3 sm:text-[0.75rem]">
+                <span class="tnum shrink-0 whitespace-nowrap rounded-full bg-[var(--accent-dim)] px-2.5 py-1 font-mono text-[0.6875rem] text-[var(--accent)] sm:px-3 sm:text-[0.75rem]">
                   60 FPS · LIVE
                 </span>
               </div>
