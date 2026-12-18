@@ -208,7 +208,7 @@ async function handlePasswordUpdate(): Promise<void> {
       <h2 class="label">{{ copy.profileSection }}</h2>
 
       <form
-        class="space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
+        class="space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
         data-testid="settings-profile-form"
         @submit.prevent="handleProfileSave"
       >
@@ -219,7 +219,8 @@ async function handlePasswordUpdate(): Promise<void> {
             required
             maxlength="255"
             autocomplete="name"
-            class="field-input"
+            enterkeyhint="next"
+            class="field-input text-base"
             data-testid="settings-profile-name"
           >
         </UiField>
@@ -231,7 +232,11 @@ async function handlePasswordUpdate(): Promise<void> {
             required
             maxlength="255"
             autocomplete="email"
-            class="field-input"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            :enterkeyhint="profileEmailChanged ? 'next' : 'done'"
+            class="field-input text-base"
             data-testid="settings-profile-email"
           >
         </UiField>
@@ -246,8 +251,9 @@ async function handlePasswordUpdate(): Promise<void> {
             type="password"
             required
             autocomplete="current-password"
+            enterkeyhint="done"
             :placeholder="copy.currentPasswordPlaceholder"
-            class="field-input"
+            class="field-input text-base"
             data-testid="settings-profile-current-password"
           >
         </UiField>
@@ -255,15 +261,15 @@ async function handlePasswordUpdate(): Promise<void> {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <span
             v-if="user.emailVerifiedAt"
-            class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-sage-400)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-sage-400)]"
+            class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-sage-400)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-sage-400)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-sage-500)_42%,transparent)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-sage-500)_62%,var(--ink))]"
             data-testid="settings-email-verified-badge"
           >
-            <span aria-hidden="true" class="size-1.5 rounded-full bg-[var(--color-sage-400)]" />
+            <span aria-hidden="true" class="size-1.5 rounded-full bg-[var(--color-sage-400)] [.theme-light_&]:bg-[var(--color-sage-500)]" />
             {{ copy.emailVerified }}
           </span>
           <span
             v-else
-            class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)]"
+            class="inline-flex items-center gap-1.5 rounded-full border border-[color-mix(in_oklab,var(--color-amber-bright)_36%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)] px-2.5 py-0.5 text-[0.75rem] font-medium text-[var(--color-amber-bright)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-amber-bright)_55%,var(--ink-faint))] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_52%,var(--ink))]"
             data-testid="settings-email-unverified-badge"
           >
             <span aria-hidden="true" class="size-1.5 rounded-full bg-[var(--color-amber-bright)]" />
@@ -275,6 +281,7 @@ async function handlePasswordUpdate(): Promise<void> {
             type="button"
             variant="quiet"
             size="sm"
+            class="min-h-11 w-full whitespace-normal! text-center sm:min-h-9 sm:w-auto"
             :loading="verificationSending"
             :disabled="verificationCooldownSeconds > 0"
             data-testid="settings-resend-verification"
@@ -292,15 +299,16 @@ async function handlePasswordUpdate(): Promise<void> {
           </UiButton>
         </div>
 
-        <UiNotice v-if="!user.emailVerifiedAt && verificationError" :message="verificationError" />
-        <UiNotice v-else-if="!user.emailVerifiedAt && verificationSent" :message="copy.verificationSent" tone="success" />
+        <UiNotice v-if="!user.emailVerifiedAt && verificationError" class="break-words" :message="verificationError" />
+        <UiNotice v-else-if="!user.emailVerifiedAt && verificationSent" class="break-words" :message="copy.verificationSent" tone="success" />
 
-        <UiNotice v-if="profileError" :message="profileError" />
-        <UiNotice v-else-if="profileSuccess" :message="profileSuccess" tone="success" />
+        <UiNotice v-if="profileError" class="break-words" :message="profileError" />
+        <UiNotice v-else-if="profileSuccess" class="break-words" :message="profileSuccess" tone="success" />
 
         <UiButton
           type="submit"
           variant="primary"
+          class="w-full whitespace-normal! text-center sm:w-auto"
           :loading="profileSaving"
           :disabled="!profileDirty || !profileName.trim() || !profileEmail.trim() || (profileEmailChanged && !profileCurrentPassword)"
           data-testid="settings-profile-submit"
@@ -316,7 +324,7 @@ async function handlePasswordUpdate(): Promise<void> {
       <h2 class="label">{{ copy.learningSection }}</h2>
 
       <dl class="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4">
-        <div class="flex items-start justify-between gap-6 py-3.5">
+        <div class="flex items-start justify-between gap-4 py-3.5 sm:gap-6">
           <dt class="min-w-0">
             <span class="block text-[0.875rem] text-[var(--ink-muted)]">{{ copy.language }}</span>
             <span class="mt-0.5 block text-[0.75rem] leading-relaxed text-[var(--ink-faint)]">
@@ -328,18 +336,18 @@ async function handlePasswordUpdate(): Promise<void> {
           </dd>
         </div>
 
-        <div class="flex items-start justify-between gap-6 py-3.5">
+        <div class="flex flex-col gap-1.5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
           <dt class="min-w-0">
             <span class="block text-[0.875rem] text-[var(--ink-muted)]">{{ copy.levelLabel }}</span>
             <span class="mt-0.5 block text-[0.75rem] leading-relaxed text-[var(--ink-faint)]">
               {{ copy.levelHint }}
             </span>
           </dt>
-          <dd class="flex shrink-0 items-center gap-3 text-[0.9375rem]">
+          <dd class="flex shrink-0 items-center justify-between gap-3 text-[0.9375rem] sm:justify-end">
             <span class="tnum">{{ user.currentLevel }}</span>
             <NuxtLink
               to="/level"
-              class="text-[0.8125rem] text-[var(--accent)] underline-offset-4 hover:underline"
+              class="inline-flex min-h-11 items-center text-[0.8125rem] text-[var(--accent)] underline-offset-4 hover:underline sm:min-h-0"
             >
               {{ copy.retakeLevel }}
             </NuxtLink>
@@ -352,7 +360,7 @@ async function handlePasswordUpdate(): Promise<void> {
       <h2 class="label">{{ copy.passwordSection }}</h2>
 
       <form
-        class="space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
+        class="space-y-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
         data-testid="settings-password-form"
         @submit.prevent="handlePasswordUpdate"
       >
@@ -362,8 +370,9 @@ async function handlePasswordUpdate(): Promise<void> {
             type="password"
             required
             autocomplete="current-password"
+            enterkeyhint="next"
             :placeholder="copy.currentPasswordPlaceholder"
-            class="field-input"
+            class="field-input text-base"
             data-testid="settings-current-password"
           >
         </UiField>
@@ -375,8 +384,9 @@ async function handlePasswordUpdate(): Promise<void> {
             required
             minlength="8"
             autocomplete="new-password"
+            enterkeyhint="next"
             :placeholder="copy.newPasswordPlaceholder"
-            class="field-input"
+            class="field-input text-base"
             data-testid="settings-new-password"
           >
         </UiField>
@@ -388,18 +398,20 @@ async function handlePasswordUpdate(): Promise<void> {
             required
             minlength="8"
             autocomplete="new-password"
+            enterkeyhint="done"
             :placeholder="copy.confirmNewPasswordPlaceholder"
-            class="field-input"
+            class="field-input text-base"
             data-testid="settings-confirm-new-password"
           >
         </UiField>
 
-        <UiNotice v-if="passwordError" :message="passwordError" />
-        <UiNotice v-else-if="passwordSuccess" :message="passwordSuccess" tone="success" />
+        <UiNotice v-if="passwordError" class="break-words" :message="passwordError" />
+        <UiNotice v-else-if="passwordSuccess" class="break-words" :message="passwordSuccess" tone="success" />
 
         <UiButton
           type="submit"
           variant="quiet"
+          class="w-full whitespace-normal! text-center sm:w-auto"
           :loading="passwordSaving"
           :disabled="!currentPassword || newPassword.length < 8 || !newPasswordConfirmation"
           data-testid="settings-password-submit"

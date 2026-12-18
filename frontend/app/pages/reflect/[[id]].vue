@@ -114,14 +114,14 @@ const missedExpressions = computed(
  */
 const GOAL_TONES = {
   achieved: {
-    panel: 'border-[color-mix(in_oklab,var(--color-sage-400)_34%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_9%,transparent)]',
-    mark: 'border-[color-mix(in_oklab,var(--color-sage-400)_45%,transparent)] text-[var(--color-sage-400)]',
-    text: 'text-[var(--color-sage-400)]',
+    panel: 'border-[color-mix(in_oklab,var(--color-sage-400)_34%,transparent)] bg-[color-mix(in_oklab,var(--color-sage-500)_9%,transparent)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-sage-500)_42%,transparent)] [.theme-light_&]:bg-[color-mix(in_oklab,var(--color-sage-500)_10%,transparent)]',
+    mark: 'border-[color-mix(in_oklab,var(--color-sage-400)_45%,transparent)] text-[var(--color-sage-400)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-sage-500)_52%,transparent)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-sage-500)_62%,var(--ink))]',
+    text: 'text-[var(--color-sage-400)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-sage-500)_62%,var(--ink))]',
   },
   missed: {
-    panel: 'border-[color-mix(in_oklab,var(--color-amber-bright)_30%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_8%,transparent)]',
-    mark: 'border-[color-mix(in_oklab,var(--color-amber-bright)_38%,transparent)] text-[var(--color-amber-bright)]',
-    text: 'text-[var(--color-amber-bright)]',
+    panel: 'border-[color-mix(in_oklab,var(--color-amber-bright)_30%,transparent)] bg-[color-mix(in_oklab,var(--color-amber-bright)_8%,transparent)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-amber-bright)_45%,var(--line-strong))] [.theme-light_&]:bg-[color-mix(in_oklab,var(--color-amber-bright)_12%,transparent)]',
+    mark: 'border-[color-mix(in_oklab,var(--color-amber-bright)_38%,transparent)] text-[var(--color-amber-bright)] [.theme-light_&]:border-[color-mix(in_oklab,var(--color-amber-bright)_55%,var(--ink-faint))] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_52%,var(--ink))]',
+    text: 'text-[var(--color-amber-bright)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-amber-bright)_52%,var(--ink))]',
   },
 } as const
 
@@ -129,34 +129,38 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
 </script>
 
 <template>
-  <section class="mx-auto max-w-2xl space-y-8">
+  <section class="mx-auto max-w-2xl space-y-6 sm:space-y-8">
     <p v-if="loading && !session" class="flex items-center gap-3 py-16 text-[0.9375rem] text-[var(--ink-muted)]">
       <UiSpinner />
       {{ reflect.loading }}
     </p>
 
     <div v-else-if="error && !session" class="space-y-5 py-10">
-      <UiNotice :message="error">
+      <UiNotice class="break-words" :message="error">
         <template #actions>
-          <UiButton variant="ghost" size="sm" :loading="refreshing" @click="handleRefresh">
+          <UiButton variant="ghost" size="sm" class="min-h-11 sm:min-h-9" :loading="refreshing" @click="handleRefresh">
             {{ common.retryShort }}
           </UiButton>
         </template>
       </UiNotice>
 
-      <UiButtonLink to="/roadmap" variant="quiet" size="lg">{{ common.backToRoadmap }}</UiButtonLink>
+      <UiButtonLink to="/roadmap" variant="quiet" size="lg" class="w-full whitespace-normal! text-center sm:w-auto">
+        {{ common.backToRoadmap }}
+      </UiButtonLink>
     </div>
 
     <div v-else-if="!session" class="space-y-5 py-10">
       <PageHeader :title="reflect.notFound" :lead="reflect.notFoundBody" />
-      <UiButtonLink to="/roadmap" variant="primary" size="lg">{{ common.backToRoadmap }}</UiButtonLink>
+      <UiButtonLink to="/roadmap" variant="primary" size="lg" class="w-full whitespace-normal! text-center sm:w-auto">
+        {{ common.backToRoadmap }}
+      </UiButtonLink>
     </div>
 
     <template v-else>
       <header class="space-y-3">
         <NuxtLink
           :to="retryTo"
-          class="inline-flex items-center gap-1.5 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)]"
+          class="inline-flex min-h-11 items-center gap-1.5 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)] sm:min-h-9"
         >
           <span aria-hidden="true">←</span>
           {{ reflect.backToTalk }}
@@ -170,7 +174,7 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
               ? reflect.scenarioLabel
               : (session.lessonCard?.grammarPoint?.category ?? reflect.general) }}
           </p>
-          <h1 class="display text-[1.5rem] leading-snug tracking-[0.01em] sm:text-[1.75rem]">
+          <h1 class="display break-words text-[1.5rem] leading-snug tracking-[0.01em] sm:text-[1.75rem]">
             {{ session.scenario?.title ?? session.lessonCard?.grammarPoint?.title ?? reflect.title }}
           </h1>
         </div>
@@ -181,16 +185,16 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
         </div>
       </header>
 
-      <UiNotice v-if="error" tone="warn">
+      <UiNotice v-if="error" tone="warn" class="break-words">
         {{ error }}
         <template #actions>
-          <UiButton variant="ghost" size="sm" :loading="refreshing" @click="handleRefresh">
+          <UiButton variant="ghost" size="sm" class="min-h-11 sm:min-h-9" :loading="refreshing" @click="handleRefresh">
             {{ common.retryShort }}
           </UiButton>
         </template>
       </UiNotice>
 
-      <UiNotice v-if="session.status === 'failed' || session.failReason" :title="reflect.failReason">
+      <UiNotice v-if="session.status === 'failed' || session.failReason" class="break-words" :title="reflect.failReason">
         {{ failReason(session.failReason) }}
       </UiNotice>
 
@@ -201,10 +205,10 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
       >
         <UiSpinner />
         <div class="min-w-0 flex-1">
-          <p class="text-[0.9375rem] font-medium">{{ reflect.analyzing }}</p>
-          <p class="text-[0.8125rem] leading-relaxed text-[var(--ink-faint)]">{{ reflect.analyzingBody }}</p>
+          <p class="break-words text-[0.9375rem] font-medium">{{ reflect.analyzing }}</p>
+          <p class="break-words text-[0.8125rem] leading-relaxed text-[var(--ink-faint)]">{{ reflect.analyzingBody }}</p>
         </div>
-        <UiButton variant="quiet" size="sm" :loading="refreshing" @click="handleRefresh">
+        <UiButton variant="quiet" size="sm" class="min-h-11 w-full sm:min-h-9 sm:w-auto" :loading="refreshing" @click="handleRefresh">
           {{ reflect.checkNow }}
         </UiButton>
       </div>
@@ -221,11 +225,11 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
              unfinished scene is not a verdict on the learner's goal. -->
         <section
           v-if="goalReview && session.status === 'completed'"
-          class="rounded-3xl border p-5 sm:p-6"
+          class="rounded-3xl border p-4 sm:p-6"
           :class="goalTone.panel"
           :aria-label="reflect.goalTitle"
         >
-          <div class="flex items-start gap-4">
+          <div class="flex items-start gap-3 sm:gap-4">
             <span
               class="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full border text-[0.875rem]"
               :class="goalTone.mark"
@@ -236,10 +240,10 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
 
             <div class="min-w-0 flex-1 space-y-1.5">
               <p class="label">{{ reflect.goalTitle }}</p>
-              <p class="text-[1.0625rem] leading-snug font-medium" :class="goalTone.text">
+              <p class="break-words text-[1.0625rem] leading-snug font-medium" :class="goalTone.text">
                 {{ goalReview.goalAchieved ? reflect.goalAchieved : reflect.goalMissed }}
               </p>
-              <p v-if="!goalReview.goalAchieved" class="text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
+              <p v-if="!goalReview.goalAchieved" class="break-words text-[0.875rem] leading-relaxed text-[var(--ink-muted)]">
                 {{ reflect.goalMissedBody }}
               </p>
             </div>
@@ -251,7 +255,7 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
               <li
                 v-for="expression in missedExpressions"
                 :key="expression"
-                class="rounded-xl bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
+                class="min-w-0 break-words rounded-xl bg-[var(--surface-sunken)] px-3.5 py-2.5 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
               >
                 {{ expression }}
               </li>
@@ -267,6 +271,7 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
         <UiNotice
           v-if="mistakes.length === 0 && session.analyzed"
           tone="success"
+          class="break-words"
           :title="reflect.noMistakes"
         >
           {{ reflect.noMistakesBody }}
@@ -275,11 +280,12 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
         <UiNotice
           v-else-if="mistakes.length === 0"
           tone="warn"
+          class="break-words"
           :title="reflect.analysisUnfinished"
         >
           {{ reflect.analysisUnfinishedBody }}
           <template #actions>
-            <UiButton variant="quiet" size="sm" :loading="refreshing" @click="handleRefresh">
+            <UiButton variant="quiet" size="sm" class="min-h-11 sm:min-h-9" :loading="refreshing" @click="handleRefresh">
               {{ reflect.checkNow }}
             </UiButton>
           </template>
@@ -287,9 +293,9 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
 
         <div v-else class="space-y-8">
           <section v-for="group in groups" :key="group.id || group.title" class="space-y-3">
-            <header class="flex items-baseline gap-3">
-              <h2 class="text-[1rem] font-medium">{{ group.title }}</h2>
-              <span class="tnum text-[0.8125rem] text-[var(--ink-faint)]">{{ group.items.length }}</span>
+            <header class="flex items-baseline justify-between gap-3 sm:justify-start">
+              <h2 class="min-w-0 break-words text-[1rem] font-medium">{{ group.title }}</h2>
+              <span class="tnum shrink-0 text-[0.8125rem] text-[var(--ink-faint)]">{{ group.items.length }}</span>
             </header>
 
             <div class="space-y-3">
@@ -299,11 +305,11 @@ const goalTone = computed(() => (goalReview.value?.goalAchieved ? GOAL_TONES.ach
         </div>
       </template>
 
-      <footer class="flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-6">
-        <UiButtonLink :to="retryTo" variant="primary">
+      <footer class="flex flex-col gap-2.5 border-t border-[var(--line)] pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <UiButtonLink :to="retryTo" variant="primary" class="w-full whitespace-normal! text-center sm:w-auto">
           {{ reflect.backToTalk }}
         </UiButtonLink>
-        <UiButtonLink to="/review" variant="quiet">
+        <UiButtonLink to="/review" variant="quiet" class="w-full whitespace-normal! text-center sm:w-auto">
           {{ reflect.toReview }}
         </UiButtonLink>
       </footer>

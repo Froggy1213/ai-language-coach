@@ -57,15 +57,15 @@ function percent(confidence?: number | null): number {
 <template>
   <section
     v-if="feedback && (bandLabel || feedback.isThinSample || feedback.uncertainWords.length > 0)"
-    class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6"
+    class="space-y-3 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
   >
     <div class="space-y-1">
       <p class="label">{{ copy.pronunciationTitle }}</p>
 
-      <p v-if="bandLabel" class="text-[1.25rem] leading-snug">{{ bandLabel }}</p>
+      <p v-if="bandLabel" class="break-words text-[1.25rem] leading-snug">{{ bandLabel }}</p>
       <!-- The share is only shown when the server produced one: a band built on
            too few words is withheld there rather than shown with a caveat here. -->
-      <p v-else-if="feedback.isThinSample" class="text-[0.9375rem] text-[var(--ink-muted)]">
+      <p v-else-if="feedback.isThinSample" class="break-words text-[0.9375rem] text-[var(--ink-muted)]">
         {{ copy.pronunciationThinSample }}
       </p>
 
@@ -74,7 +74,7 @@ function percent(confidence?: number | null): number {
       </p>
     </div>
 
-    <p v-if="feedback.advice" class="text-[0.9375rem] leading-[1.8]">
+    <p v-if="feedback.advice" class="break-words text-[0.9375rem] leading-[1.8]">
       {{ feedback.advice }}
     </p>
 
@@ -85,16 +85,16 @@ function percent(confidence?: number | null): number {
         <li
           v-for="(word, idx) in feedback.uncertainWords"
           :key="`${word.word}-${idx}`"
-          class="flex items-baseline gap-2 rounded-full border border-[var(--line)] px-3 py-1"
+          class="flex max-w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-2xl border border-[var(--line)] px-3 py-1.5"
         >
-          <span class="text-[0.9375rem]">{{ word.word }}</span>
-          <span class="tnum text-[0.75rem] text-[var(--ink-faint)]">
+          <span class="min-w-0 [overflow-wrap:anywhere] text-[0.9375rem]">{{ word.word }}</span>
+          <span class="tnum shrink-0 text-[0.75rem] text-[var(--ink-faint)]">
             {{ copy.pronunciationConfidence(percent(word.confidence)) }}
           </span>
         </li>
       </ul>
     </div>
 
-    <p class="text-[0.8125rem] leading-[1.7] text-[var(--ink-faint)]">{{ copy.pronunciationCaveat }}</p>
+    <p class="break-words text-[0.8125rem] leading-[1.7] text-[var(--ink-faint)]">{{ copy.pronunciationCaveat }}</p>
   </section>
 </template>

@@ -27,16 +27,16 @@ withDefaults(
   <li>
     <NuxtLink
       :to="to"
-      class="group flex min-h-14 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)]"
+      class="group flex min-h-14 items-center gap-3 px-4 py-3.5 transition-colors hover:bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] active:bg-[color-mix(in_oklab,var(--ink)_9%,transparent)]"
     >
       <span
         class="min-w-0 flex-1 text-[0.9375rem]"
-        :class="tone === 'danger' ? 'text-[var(--color-clay-400)]' : 'text-[var(--ink)]'"
+        :class="tone === 'danger' ? 'text-[var(--color-clay-400)] [.theme-light_&]:text-[color-mix(in_oklab,var(--color-clay-500)_78%,var(--ink))]' : 'text-[var(--ink)]'"
       >
         {{ label }}
       </span>
 
-      <span v-if="value" class="max-w-[58%] truncate text-right text-[0.8125rem] text-[var(--ink-faint)]">
+      <span v-if="value" class="max-w-[45%] shrink-0 truncate text-right text-[0.8125rem] text-[var(--ink-faint)]">
         {{ value }}
       </span>
 

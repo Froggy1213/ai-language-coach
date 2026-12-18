@@ -18,11 +18,11 @@ withDefaults(
 </script>
 
 <template>
-  <section class="mx-auto max-w-xl space-y-8">
-    <div class="space-y-4">
+  <section class="mx-auto max-w-xl space-y-6 sm:space-y-8">
+    <div class="space-y-3 sm:space-y-4">
       <NuxtLink
         to="/settings"
-        class="inline-flex min-h-9 items-center gap-1.5 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)]"
+        class="inline-flex min-h-11 items-center gap-1.5 text-[0.8125rem] text-[var(--ink-faint)] transition-colors hover:text-[var(--ink)] sm:min-h-9"
       >
         <span aria-hidden="true">←</span>
         {{ copy.backToSettings }}

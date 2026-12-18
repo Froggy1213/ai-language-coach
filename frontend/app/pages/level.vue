@@ -547,26 +547,28 @@ const activeStep = computed(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-xl space-y-8">
+  <section class="mx-auto max-w-xl space-y-6 sm:space-y-8">
     <PageHeader :title="copy.title" :lead="copy.subtitle" />
 
     <!-- Progress as three marks, not a percentage: the learner only needs to know
          how many decisions are left. -->
-    <ol class="flex items-center gap-2 text-[0.75rem]">
+    <ol class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.75rem]">
       <template v-for="(step, index) in steps" :key="step">
         <li
           class="flex items-center gap-2 whitespace-nowrap transition-colors"
           :class="index <= activeStep ? 'text-[var(--ink-muted)]' : 'text-[var(--ink-faint)]'"
+          :aria-current="index === activeStep ? 'step' : undefined"
         >
           <span
-            class="size-1.5 rounded-full transition-colors"
+            class="size-1.5 shrink-0 rounded-full transition-colors"
             :class="index <= activeStep ? 'bg-[var(--accent)]' : 'bg-[var(--line-strong)]'"
+            aria-hidden="true"
           />
           {{ step }}
         </li>
         <li
           v-if="index < steps.length - 1"
-          class="h-px w-4 shrink-0"
+          class="h-px w-3 shrink-0 sm:w-4"
           :class="index < activeStep
             ? 'bg-[color-mix(in_oklab,var(--accent)_40%,transparent)]'
             : 'bg-[var(--line)]'"
@@ -575,10 +577,10 @@ const activeStep = computed(() => {
       </template>
     </ol>
 
-    <UiNotice v-if="error" :message="error" />
+    <UiNotice v-if="error" class="break-words" :message="error" />
 
     <!-- 1. Consent. A real gate, written as three plain statements. -->
-    <div v-if="stage === 'consent'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+    <div v-if="stage === 'consent'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
       <h2 class="text-[1rem] font-medium">{{ copy.consentTitle }}</h2>
 
       <ul class="space-y-2.5">
@@ -588,24 +590,25 @@ const activeStep = computed(() => {
           class="flex gap-3 text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]"
         >
           <span class="mt-2.5 size-1 shrink-0 rounded-full bg-[var(--ink-faint)]" aria-hidden="true" />
-          {{ point }}
+          <span class="min-w-0 flex-1 break-words">{{ point }}</span>
         </li>
       </ul>
 
-      <label class="flex cursor-pointer items-start gap-3 text-[0.9375rem] leading-[1.7]">
+      <label class="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-[0.9375rem] leading-[1.7]">
         <input
           v-model="consented"
           type="checkbox"
-          class="mt-1 size-4 shrink-0 accent-[var(--accent)]"
+          class="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
         >
-        <span>{{ copy.consentLabel }}</span>
+        <span class="min-w-0 flex-1 break-words">{{ copy.consentLabel }}</span>
       </label>
 
-      <UiNotice v-if="consentError" :message="consentError" />
+      <UiNotice v-if="consentError" class="break-words" :message="consentError" />
 
       <UiButton
         variant="primary"
         size="lg"
+        class="w-full whitespace-normal! text-center sm:w-auto"
         :disabled="!consented"
         :loading="consentSubmitting"
         @click="acceptConsent"
@@ -618,17 +621,18 @@ const activeStep = computed(() => {
     <div v-else-if="stage === 'ready'" class="space-y-6">
       <EmailVerificationGate v-if="emailUnverified" context="voice" />
 
-      <article v-else class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <article v-else class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
         <div class="space-y-2">
           <h2 class="text-[1.0625rem] font-medium">{{ copy.interviewTitle }}</h2>
-          <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.interviewBody }}</p>
-          <p class="text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
+          <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.interviewBody }}</p>
+          <p class="break-words text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <UiButton
             variant="primary"
             size="lg"
+            class="w-full whitespace-normal! text-center sm:w-auto"
             data-testid="start-interview-button"
             @click="startInterview"
           >
@@ -637,6 +641,7 @@ const activeStep = computed(() => {
           <UiButton
             variant="ghost"
             size="lg"
+            class="w-full whitespace-normal! text-center sm:w-auto"
             data-testid="switch-monologue-button"
             @click="switchToMonologue"
           >
@@ -645,33 +650,34 @@ const activeStep = computed(() => {
         </div>
       </article>
 
-      <article class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+      <article class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
         <div class="space-y-1.5">
           <h2 class="text-[1rem] font-medium">{{ copy.fastStartTitle }}</h2>
-          <p class="text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.fastStartBody }}</p>
+          <p class="break-words text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.fastStartBody }}</p>
         </div>
 
-        <UiNotice v-if="fastStartError" :message="fastStartError" />
+        <UiNotice v-if="fastStartError" class="break-words" :message="fastStartError" />
 
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid gap-2.5 sm:grid-cols-2">
           <button
             v-for="opt in copy.cefrOptions"
             :key="opt.code"
             type="button"
             :disabled="fastStarting"
             :data-testid="`fast-start-${opt.code}`"
-            class="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-sunken)] px-4 py-3 text-left transition-colors hover:border-[var(--accent)] disabled:opacity-50"
+            class="flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-sunken)] px-4 py-3 text-left transition-[border-color,transform] hover:border-[var(--accent)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             @click="fastStart(opt.code, 'self_selected')"
           >
-            <span class="tnum display text-[1.125rem] font-semibold text-[var(--accent)]">{{ opt.label }}</span>
-            <span class="text-[0.875rem] text-[var(--ink-muted)]">{{ opt.desc }}</span>
+            <span class="tnum display shrink-0 text-[1.125rem] font-semibold text-[var(--accent)]">{{ opt.label }}</span>
+            <span class="min-w-0 flex-1 break-words text-[0.875rem] leading-snug text-[var(--ink-muted)]">{{ opt.desc }}</span>
           </button>
         </div>
 
-        <div class="flex items-center gap-3 pt-1">
+        <div class="pt-1">
           <UiButton
             variant="quiet"
             size="md"
+            class="w-full whitespace-normal! text-center sm:w-auto"
             :loading="fastStarting"
             data-testid="fast-start-skip"
             @click="fastStart('A1', 'skipped')"
@@ -686,8 +692,8 @@ const activeStep = computed(() => {
     <div v-else-if="stage === 'interview'" class="space-y-6">
       <EmailVerificationGate v-if="emailUnverified" context="voice" />
 
-      <div v-else class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
-        <p class="mb-4 text-center text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
+      <div v-else class="rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-6">
+        <p class="mb-4 break-words text-center text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.interviewHint }}</p>
         <ConversationStage
           :state="orbState"
           :energy="energy"
@@ -705,18 +711,18 @@ const activeStep = computed(() => {
       <!-- Fallback when the voice fleet is busy or unreachable. -->
       <div
         v-if="voiceStatus === 'error'"
-        class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6"
+        class="space-y-4 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6"
       >
         <div class="space-y-1">
           <h2 class="text-[1rem] font-medium">{{ copy.interviewFallbackTitle }}</h2>
-          <p class="text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.interviewFallbackBody }}</p>
+          <p class="break-words text-[0.875rem] leading-[1.7] text-[var(--ink-muted)]">{{ copy.interviewFallbackBody }}</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <UiButton variant="primary" size="md" @click="switchToMonologue">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <UiButton variant="primary" size="md" class="w-full whitespace-normal! text-center sm:w-auto" @click="switchToMonologue">
             {{ copy.interviewUseMonologue }}
           </UiButton>
-          <UiButton variant="quiet" size="md" @click="backToReady">
+          <UiButton variant="quiet" size="md" class="w-full whitespace-normal! text-center sm:w-auto" @click="backToReady">
             {{ copy.fastStartTitle }}
           </UiButton>
         </div>
@@ -726,53 +732,56 @@ const activeStep = computed(() => {
     </div>
 
     <!-- 2b. Fallback: Ready to record monologue. -->
-    <div v-else-if="stage === 'monologue'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+    <div v-else-if="stage === 'monologue'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
       <h2 class="text-[1rem] font-medium">{{ copy.readyTitle }}</h2>
-      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.readyBody }}</p>
-      <div class="flex flex-wrap items-center gap-3">
-        <UiButton variant="primary" size="lg" :loading="starting" @click="startRecording">
+      <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.readyBody }}</p>
+      <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <UiButton variant="primary" size="lg" class="w-full whitespace-normal! text-center sm:w-auto" :loading="starting" @click="startRecording">
           {{ copy.start }}
         </UiButton>
-        <UiButton variant="ghost" size="lg" @click="backToReady">
+        <UiButton variant="ghost" size="lg" class="w-full whitespace-normal! text-center sm:w-auto" @click="backToReady">
           {{ copy.interviewBackToChat }}
         </UiButton>
       </div>
     </div>
 
     <!-- 2c. Recording monologue. The timer is the only thing on screen that moves. -->
-    <div v-else-if="stage === 'recording'" class="space-y-5 rounded-3xl border border-[var(--accent-dim)] bg-[var(--surface)] p-6">
-      <div class="flex items-center gap-3">
-        <span class="size-2 animate-pulse rounded-full bg-[var(--color-clay-400)]" />
-        <span class="text-[1rem] font-medium">{{ copy.recording }}</span>
+    <div v-else-if="stage === 'recording'" class="space-y-5 rounded-3xl border border-[var(--accent-dim)] bg-[var(--surface)] p-5 sm:p-6">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div class="flex min-w-0 items-center gap-3">
+          <span class="size-2 shrink-0 animate-pulse rounded-full bg-[var(--color-clay-400)]" aria-hidden="true" />
+          <span class="text-[1rem] font-medium">{{ copy.recording }}</span>
+        </div>
         <span class="tnum ml-auto font-mono text-[1.125rem] text-[var(--ink-muted)]">{{ elapsedLabel }}</span>
       </div>
-      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.recordingBody }}</p>
-      <UiButton variant="quiet" size="lg" :loading="stopping" @click="stopRecording">
+      <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.recordingBody }}</p>
+      <UiButton variant="quiet" size="lg" class="w-full whitespace-normal! text-center sm:w-auto" :loading="stopping" @click="stopRecording">
         {{ copy.stop }}
       </UiButton>
     </div>
 
     <div v-else-if="stage === 'uploading'" class="flex items-center gap-3 text-[0.9375rem] text-[var(--ink-muted)]">
       <UiSpinner />
-      {{ copy.uploading }}
+      <span class="min-w-0 flex-1 break-words">{{ copy.uploading }}</span>
     </div>
 
     <!-- 3. Waiting for the analysis. -->
-    <div v-else-if="stage === 'waiting'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+    <div v-else-if="stage === 'waiting'" class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
       <template v-if="!waitingFailed">
         <div class="flex items-center gap-3">
           <UiSpinner />
-          <p class="text-[0.9375rem]">{{ copy.waiting }}</p>
+          <p class="min-w-0 flex-1 break-words text-[0.9375rem]">{{ copy.waiting }}</p>
         </div>
       </template>
 
-      <UiNotice v-else tone="warn" :message="copy.waitingFailed" />
+      <UiNotice v-else tone="warn" class="break-words" :message="copy.waitingFailed" />
 
-      <div class="flex flex-wrap items-center gap-3">
-        <UiButton variant="quiet" @click="checkNow">{{ copy.checkNow }}</UiButton>
+      <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <UiButton variant="quiet" class="w-full whitespace-normal! text-center sm:w-auto" @click="checkNow">{{ copy.checkNow }}</UiButton>
         <UiButton
           v-if="waitingFailed"
           variant="ghost"
+          class="w-full whitespace-normal! text-center sm:w-auto"
           @click="backToReady(); waitingFailed = false"
         >
           {{ copy.recordAgain }}
@@ -781,16 +790,18 @@ const activeStep = computed(() => {
     </div>
 
     <!-- 4. Done. -->
-    <div v-else class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6">
+    <div v-else class="space-y-5 rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
       <div class="space-y-1">
         <p class="label">{{ copy.doneTitle }}</p>
         <p class="tnum display text-[2.5rem] leading-none">{{ assessedLevel ?? user?.currentLevel ?? '—' }}</p>
         <p class="text-[0.8125rem] text-[var(--ink-faint)]">{{ copy.doneLevel }}</p>
       </div>
 
-      <p class="text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.doneBody }}</p>
+      <p class="break-words text-[0.9375rem] leading-[1.8] text-[var(--ink-muted)]">{{ copy.doneBody }}</p>
 
-      <UiButtonLink to="/roadmap" variant="primary" size="lg">{{ copy.openRoadmap }}</UiButtonLink>
+      <UiButtonLink to="/roadmap" variant="primary" size="lg" class="w-full whitespace-normal! text-center sm:w-auto">
+        {{ copy.openRoadmap }}
+      </UiButtonLink>
     </div>
 
     <!-- The clarity evidence for this assessment, when available. -->

@@ -52,13 +52,13 @@ async function handleSignOut(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="user" class="mx-auto max-w-xl space-y-8">
+  <section v-if="user" class="mx-auto max-w-xl space-y-6 sm:space-y-8">
     <PageHeader :title="copy.title" :lead="copy.subtitle" />
 
     <!-- Identity. The level is a fact about the learner, not a setting, so it
          rides with the name rather than taking a row of its own. -->
     <div class="overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--surface)]">
-      <div class="flex items-center gap-4 p-5">
+      <div class="flex items-center gap-3.5 p-4 sm:gap-4 sm:p-5">
         <span
           aria-hidden="true"
           class="grid size-12 shrink-0 place-items-center rounded-full bg-[var(--accent-dim)] text-[1.125rem] font-semibold text-[var(--accent)]"
@@ -67,8 +67,8 @@ async function handleSignOut(): Promise<void> {
         </span>
 
         <span class="min-w-0 flex-1">
-          <span class="block truncate text-[1.0625rem] font-medium">{{ user.name }}</span>
-          <span class="block truncate text-[0.8125rem] text-[var(--ink-faint)]">{{ user.email }}</span>
+          <span class="block break-words text-[1.0625rem] leading-snug font-medium">{{ user.name }}</span>
+          <span class="block break-all text-[0.8125rem] leading-snug text-[var(--ink-faint)]">{{ user.email }}</span>
         </span>
 
         <span class="tnum shrink-0 rounded-full border border-[var(--line-strong)] px-2.5 py-0.5 text-[0.75rem] text-[var(--ink-muted)]">
@@ -108,21 +108,21 @@ async function handleSignOut(): Promise<void> {
     <section class="space-y-3">
       <h2 class="label">{{ copy.sections.session }}</h2>
 
-      <UiNotice v-if="logoutError" :message="logoutError" />
+      <UiNotice v-if="logoutError" class="break-words" :message="logoutError" />
 
-      <div class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
-        <p class="text-[0.8125rem] leading-relaxed text-[var(--ink-faint)]">{{ copy.logoutHint }}</p>
-        <UiButton variant="quiet" :loading="signingOut" @click="handleSignOut">
+      <div class="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:gap-4">
+        <p class="min-w-0 break-words text-[0.8125rem] leading-relaxed text-[var(--ink-faint)]">{{ copy.logoutHint }}</p>
+        <UiButton variant="quiet" class="w-full shrink-0 sm:w-auto" :loading="signingOut" @click="handleSignOut">
           {{ signingOut ? copy.loggingOut : copy.logout }}
         </UiButton>
       </div>
     </section>
 
-    <footer class="flex flex-wrap items-center gap-5 border-t border-[var(--line)] pt-6 text-[0.8125rem] text-[var(--ink-faint)]">
-      <NuxtLink to="/privacy" class="transition-colors hover:text-[var(--ink)]">
+    <footer class="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-[var(--line)] pt-5 text-[0.8125rem] text-[var(--ink-faint)]">
+      <NuxtLink to="/privacy" class="inline-flex min-h-11 items-center transition-colors hover:text-[var(--ink)] sm:min-h-9">
         {{ legal.links.privacy }}
       </NuxtLink>
-      <NuxtLink to="/terms" class="transition-colors hover:text-[var(--ink)]">
+      <NuxtLink to="/terms" class="inline-flex min-h-11 items-center transition-colors hover:text-[var(--ink)] sm:min-h-9">
         {{ legal.links.terms }}
       </NuxtLink>
     </footer>
