@@ -122,7 +122,7 @@ git cat-file -e "\${TARGET_SHA}^{commit}"
 # Ensure co-hosted LiveKit TLS routing is preserved before touching tracked files.
 LIVEKIT_DOMAIN_VAL="\$(grep -E '^LIVEKIT_DOMAIN=' .env.production | tail -n1 | cut -d= -f2- | tr -d '\r[:space:]' || true)"
 if [[ -n "\$LIVEKIT_DOMAIN_VAL" ]]; then
-    if ! git show "\${TARGET_SHA}:docker/Caddyfile" | grep -qE '^[[:space:]]*\{\$LIVEKIT_DOMAIN\}[[:space:]]*\{'; then
+    if ! git show "\${TARGET_SHA}:docker/Caddyfile" | grep -qE '^[[:space:]]*\{\\\$LIVEKIT_DOMAIN\}[[:space:]]*\{'; then
         echo "ERROR: Target commit \$TARGET_SHA does not define an active LIVEKIT_DOMAIN block in docker/Caddyfile while LIVEKIT_DOMAIN is set." >&2
         exit 1
     fi
