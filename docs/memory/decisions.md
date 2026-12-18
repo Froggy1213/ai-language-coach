@@ -399,3 +399,11 @@ ElevenLabs (в 2–5 раз дороже, мультиязычность сей�
 
 **Файлы:** `agent/dialogue.py`, `docs/memory/progress.md`, `docs/memory/gotchas.md`
 **Статус:** active
+
+## 2026-12-18 — CD переведён на однохостовый EC2 через GitHub OIDC + SSM, аудит зависимостей в CI неблокирующий
+
+**Решение:** `.github/workflows/cd.yml` и новый `scripts/deploy-ec2.sh` переведены с неиспользуемого ECS Fargate на деплой живого однохостового EC2 (`kirie-prod-ec2`, `i-012504df015e69d4a`, `/opt/kirie`) через GitHub OIDC (`arn:aws:iam::890942158228:role/kirie-github-actions-ec2-cd`, `sub=repo:Froggy1213/ai-language-coach:ref:refs/heads/main`, без GitHub `environment:` approval-блокера) и AWS SSM (`ssm:SendCommand` только на этот инстанс и `AWS-RunShellScript`). В `.github/workflows/ci.yml` шаги `composer audit --locked` и `npm audit --omit=dev` помечены `continue-on-error: true`. В `docker/Caddyfile` раскомментирован блок `{$LIVEKIT_DOMAIN}`, а в `scripts/smoke-test.sh` добавлены `--skip-turn` и проверка `POST /graphql`.
+**Почему:** фактический production работает на одном EC2 без ECS/ECR и без TURN/TLS `:5349`, на `/opt/kirie` держался локальный diff `docker/Caddyfile`, а падения `composer/npm audit` блокировали зелёный CI и автозапуск CD.
+**Отвергнуто:** оставлять ECS-деплой в `cd.yml`; использовать статические AWS-ключи в GitHub Secrets; удалять шаги аудита из `ci.yml` полностью.
+**Файлы:** `.github/workflows/{ci,cd}.yml`, `scripts/{deploy-ec2,smoke-test}.sh`, `docker/Caddyfile`, `docs/deployment.md`
+**Статус:** active

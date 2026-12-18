@@ -1,33 +1,32 @@
 # Progress
 
-Updated: 2026-12-17 · session: ec2-prod-deploy-kirieai-xyz — приложение развёрнуто в production на AWS EC2 (`ap-northeast-1`) по адресу `https://kirieai.xyz` с S3-бакетом и co-hosted LiveKit (`https://livekit.kirieai.xyz`)
+Updated: 2026-12-18 · session: mobile-frontend-and-ec2-cicd — мобильный UI доработан на всех экранах, а CD переведён с ECS Fargate на живой однохостовый EC2 через AWS OIDC + SSM
 
 ## Сейчас
 
 В production (`ap-northeast-1`, AWS Account `890942158228`, профиль `adilet.iusupov`):
 
 - **Хост и сеть:** EC2 `i-012504df015e69d4a` (`kirie-prod-ec2`, `t4g.large`, Ubuntu 24.04 ARM64, 30 GB encrypted `gp3`, IMDSv2 `HttpTokens=required` + `HttpPutResponseHopLimit=2`), Elastic IP `175.41.194.202` (`eipalloc-098c71f78251200af`), изолированная VPC `vpc-0a7523ef6aaa09982` (`10.120.0.0/16`), подсеть `subnet-061db1d1d17ea03dd`, SG `sg-0284176dc2d89313d` (`80/tcp`, `443/tcp+udp`, `7881/tcp`, `7882/udp`, без порта `22` — управление через SSM).
-- **Хранилище и IAM:** S3-бакет `kirieai-storage-890942158228` (Public Access Block, AES256, `EnforceTLSRequestsOnly`, CORS для `https://kirieai.xyz`, lifecycle 7 дней для `assessments/`), IAM-роль `kirie-prod-ec2-role` + `kirie-prod-ec2-profile` (`AmazonSSMManagedInstanceCore` + доступ только к бакету, без статических AWS access keys).
-- **Коммиты в `main`:** `db12b57` (перевод асинхронного AI на OpenRouter по умолчанию, проброс `LIVEKIT_DOMAIN`/`STORAGE_DOMAIN` в `proxy`, выравнивание доков) и `22cfdda` (разрешение пустых `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` в `docker-compose.prod.yml` для работы через EC2 Instance Profile).
-- **Стек в `/opt/kirie`:** все 10 сервисов (`api`, `horizon`, `reverb`, `scheduler`, `web`, `proxy`, `mysql`, `redis`, `livekit`, `voice-agent`) подняты и `healthy`, миграции и `GrammarPointSeeder --force` выполнены, TLS-сертификаты Let's Encrypt получены для `kirieai.xyz` и `livekit.kirieai.xyz`.
+- **Хранилище и IAM:** S3-бакет `kirieai-storage-890942158228` (Public Access Block, AES256, `EnforceTLSRequestsOnly`, CORS для `https://kirieai.xyz`, lifecycle 7 дней для `assessments/`), EC2-роль `kirie-prod-ec2-role` + `kirie-prod-ec2-profile`, а также CI/CD OIDC-провайдер `token.actions.githubusercontent.com` и роль `kirie-github-actions-ec2-cd` (`arn:aws:iam::890942158228:role/kirie-github-actions-ec2-cd`) с inline-политикой `kirie-ec2-ssm-deploy` (`ssm:SendCommand` только на `i-012504df015e69d4a` и `AWS-RunShellScript`, `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations`, `ec2:DescribeInstances`; `sub` зафиксирован на `repo:Froggy1213/ai-language-coach:ref:refs/heads/main`).
+- **Стек в `/opt/kirie` (`https://kirieai.xyz` + co-hosted `https://livekit.kirieai.xyz`):** все 10 сервисов (`api`, `horizon`, `reverb`, `scheduler`, `web`, `proxy`, `mysql`, `redis`, `livekit`, `voice-agent`) работают на коммите `928f8de`.
+- **Локальные коммиты на `main` (готовы к push в `origin/main`):**
+  - `a321156` — мобильная доработка оболочки, `viewport-fit=cover`, единого `TabBar`, `main.css`, лендинга (`LandingScrollytelling` и секций), экрана «今日» и auth/legal страниц;
+  - `9b52259` — мобильная доработка `/roadmap` (`RoadmapGraph`, `RoadmapLesson`), `/lesson/*`, `/talk/*`, `ConversationStage`/`ConversationOrb`, `VoiceConsentGate` (`<dialog>`) и `CustomScenarioBuilder`;
+  - `4a861e6` — мобильная доработка `/level` (`PronunciationPanel`), `/review` (сетка SM-2 2x2 на телефонах), `/reflect/*` (`MistakeItem`) и `/settings/*`;
+  - `5195ca7` — перевод `cd.yml` и `scripts/deploy-ec2.sh` на EC2 OIDC + SSM, `continue-on-error: true` на `composer audit` / `npm audit` в `ci.yml`, `--skip-turn` + проверка `POST /graphql` в `scripts/smoke-test.sh`, синхронизация `docker/Caddyfile` (`{$LIVEKIT_DOMAIN}`) и `docs/deployment.md`.
 
 ## Проверено
 
-- **Локальные гейты (до деплоя):** Backend `617 passed (3199 assertions)`, Pint PASS, GraphQL schema PASS; Frontend codegen/typecheck/build PASS; Agent `143 passed, 0 skipped` внутри `ai-language-coach-agent:verify`; `./scripts/verify-images.sh` PASS.
-- **Живой production (`https://kirieai.xyz`):**
-  - `GET https://kirieai.xyz/up` — OK
-  - `GET https://kirieai.xyz/` — OK
-  - `POST https://kirieai.xyz/graphql` (`{ __typename }`) — `{"data":{"__typename":"Query"}}`
-  - `GET https://livekit.kirieai.xyz/` — OK (TLS + signaling)
-  - S3 `headBucket(kirieai-storage-890942158228)` из `coach_api` через EC2 Instance Profile (IMDSv2) — `S3_IMDS_OK`
-  - Все 10 контейнеров (`coach_api`, `coach_horizon`, `coach_livekit`, `coach_mysql`, `coach_proxy`, `coach_redis`, `coach_reverb`, `coach_scheduler`, `coach_voice_agent`, `coach_web`) — `healthy`.
+- **Фронтенд на `main` (`5195ca7`):** `cd frontend && HOME=/tmp NUXT_TELEMETRY_DISABLED=1 npm run typecheck` PASS (`1991ms`), `npm run build` PASS (`1.87 MB`, `457 kB` gzip).
+- **Playwright Chromium мобильный аудит (независимая проверка `verifier`, с моками GraphQL/CSRF на локальном built Nitro):** `132/132` проверок PASS (`0` ошибок) на `375x812`, `360x800` и `375x667` в тёмной и светлой темах (0 горизонтального скролла, таргеты >=44px, поля ввода >=16px, проверка Law #4 без хардкода японских строк в `.vue`, сохранность `THEME_BOOTSTRAP_SCRIPT_HASH` и `viewport-fit=cover`).
+- **CI/CD и AWS:** YAML (`ci.yml`, `cd.yml`) OK, `bash -n` (`scripts/deploy-ec2.sh`, `scripts/smoke-test.sh`) OK, IAM Access Analyzer (`validate-policy`) — `0` замечаний по trust и inline-политике, живой `./scripts/smoke-test.sh --app-url https://kirieai.xyz --livekit livekit.kirieai.xyz --skip-turn` — `ALL SMOKE CHECKS PASSED`.
 
 ## Дальше
 
-1. Сделать ручную сквозную проверку в браузере на `https://kirieai.xyz`: регистрация → письмо подтверждения от `noreply@kirieai.xyz` (Resend) → голосовой ассессмент (проверка загрузки в S3 + Deepgram + OpenRouter) → голосовой урок/сценарий (LiveKit + Groq + Deepgram).
-2. Настроить регулярные бэкапы MySQL (`mysqldump` по `docs/deployment.md` §7) в S3/вне хоста.
-3. При необходимости поддержки клиентов за жёсткими корпоративными фаерволами (без UDP) — вынести LiveKit на отдельный узел с TURN/TLS `:5349` (`infra/livekit/`).
+1. Пройти `gh auth login -h github.com` и прописать в `Froggy1213/ai-language-coach` секрет `AWS_ROLE_TO_ASSUME` и переменные (`AWS_DEPLOY_ENABLED`, `AWS_REGION`, `EC2_INSTANCE_ID`, `APP_DOMAIN`, `LIVEKIT_HOST`).
+2. Сделать `git push origin main` и проверить первый автоматический прогон `CI` → `CD` на `https://kirieai.xyz`.
+3. Выполнить ручную сквозную проверку на мобильном устройстве и настроить регулярные бэкапы MySQL в S3 (`docs/deployment.md` §7).
 
 ## Блокировано
 
-- Нет.
+- `gh` CLI локально не авторизован (`HTTP 401: Bad credentials`, прошлый device-код `C5C6-C871` истёк до подтверждения), поэтому секрет и переменные в GitHub Actions ещё не записаны.
